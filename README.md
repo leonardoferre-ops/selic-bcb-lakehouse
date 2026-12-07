@@ -11,11 +11,15 @@ Cada dia útil vem com a data e a taxa em percentual ao dia. `0.032927` signific
 | `gold_selic_anual` | Qual foi o patamar médio, mínimo e máximo da Selic diária em cada ano entre 2010 e 2016, e quanto a taxa acumulou no ano? |
 | `gold_selic_mensal` | Em quais meses a média diária da Selic subiu ou caiu em relação ao mês anterior, e quanto a taxa acumulou no mês? |
 
-A API é pública. A chamada não envia chave nem token. Não há secret scope neste projeto.
+## Como a API foi escolhida
+
+A SGS 11 responde em JSON e cabe na cota do Free Edition: 1.760 dias na janela de 2010 a 2016, cerca de 250 por ano. A série é pública. Não existe chave para guardar. `dbutils.secrets.get` é o caminho quando a API exige token; aqui ele não é chamado, porque não há segredo para buscar.
+
+A fatia natural é o **ano**. Ela é o parâmetro da bronze (`anos`). Cada ano vira um arquivo em `/Volumes/workspace/selic_bcb/landing_selic/raw/sgs_11/<ano>/sgs_11.json`. A série (`serie=11`) escolhe qual código do SGS consultar. Rodar só `anos=2012` relê esse ano e deixa os outros intactos na silver.
 
 ## O que chega no fim da execução
 
-- Um JSON cru em `/Volumes/workspace/selic_bcb/landing_selic/raw/sgs_11/01-01-2010_31-12-2016/sgs_11.json`
+- Um JSON cru por ano, em `/Volumes/workspace/selic_bcb/landing_selic/raw/sgs_11/<ano>/sgs_11.json`
 - `selic_bcb.bronze_selic_sgs11`: os campos `data` e `valor` como texto, mais `_ingested_at` e `_source_file`
 - `selic_bcb.silver_selic`: uma linha por dia, com data e taxa tipadas
 - `selic_bcb.gold_selic_anual`: uma linha por ano
@@ -37,8 +41,8 @@ bronze           Auto Loader, arquivo permanece cru
     │            entram só _ingested_at e _source_file
     │            a tarefa falha se data/valor divergirem do arquivo
     ▼
-silver           CREATE TABLE com esquema explícito e INSERT OVERWRITE
-    │            três regras de data quality antes da gravação
+silver           CREATE TABLE com esquema explícito e MERGE pela data
+    │            três regras de data quality antes do MERGE
     ▼
 gold             duas tabelas SQL, só KPI
 ```
@@ -51,10 +55,10 @@ Compute: serverless com `performance_target: STANDARD` e environment version 6. 
 
 | Camada | Método | Por quê |
 | --- | --- | --- |
-| Landing | sobrescreve o JSON da janela | o arquivo tem de ser a última resposta da API |
-| Bronze | Auto Loader em append, com checkpoint | arquivo novo entra; rerun do mesmo arquivo não duplica linha |
-| Silver | `CREATE TABLE` com esquema e `INSERT OVERWRITE` | a janela é fechada e cada execução substitui todas as linhas. Este runtime rejeita lista de colunas em `CREATE OR REPLACE ... AS SELECT`. MERGE fica de fora: não há feed de alteração |
-| Gold | `CREATE TABLE` com esquema e `INSERT OVERWRITE` | os KPI são agregados da silver e a tabela é substituída por completo |
+| Landing | sobrescreve o JSON de cada ano | o arquivo da fatia tem de ser a última resposta da API para aquele ano |
+| Bronze | Auto Loader em append, checkpoint por ano | o parâmetro é o ano; rerun do mesmo arquivo não duplica a fatia |
+| Silver | `CREATE TABLE` com esquema e `MERGE` | a chave estável é `data_referencia`. A API não manda data de atualização; a versão é a taxa. O mesmo dia com outro valor atualiza a linha. Dia de outro ano, fora da fatia, permanece |
+| Gold | `CREATE TABLE` com esquema e `INSERT OVERWRITE` | os KPI são recalculados da silver inteira a cada execução |
 
 Para reprocessar a bronze do zero, apague o checkpoint e a tabela, e rode o job de novo:
 
@@ -62,11 +66,11 @@ Para reprocessar a bronze do zero, apague o checkpoint e a tabela, e rode o job 
 DROP TABLE IF EXISTS workspace.selic_bcb.bronze_selic_sgs11;
 ```
 
-O checkpoint fica em `/Volumes/workspace/selic_bcb/landing_selic/_checkpoints/`.
+O checkpoint de cada ano fica em `/Volumes/workspace/selic_bcb/landing_selic/_checkpoints/bronze/sgs_11/<ano>/`.
 
 ## Data quality da silver
 
-As três regras rodam na visão candidata. A tabela só é gravada se as três passarem.
+As três regras rodam na visão candidata da fatia. O MERGE só acontece se as três passarem.
 
 1. **chave_nao_nula.** `data_referencia` preenchida e a carga com pelo menos uma linha. A data é a chave do dia de divulgação.
 2. **chave_sem_repeticao.** `COUNT(*) = COUNT(DISTINCT data_referencia)`. Data repetida duplicaria o fator diário na gold.
@@ -155,8 +159,10 @@ resources:
       parameters:
         - name: catalog
           default: ${var.catalog}
-        - name: api_url
-          default: ${var.api_url}
+        - name: serie
+          default: ${var.serie}
+        - name: anos
+          default: ${var.anos}
       environments:
         - environment_key: padrao
           spec:
@@ -177,7 +183,7 @@ resources:
             - task_key: silver
 ```
 
-`catalog`, `schema`, `volume_name`, `api_url`, `data_inicial` e `data_final` são variáveis do bundle e parâmetros do job. Trocar a janela exige a mesma data na URL e nos parâmetros `data_inicial` e `data_final`: a landing recusa dia fora desse intervalo.
+`catalog`, `schema`, `volume_name`, `serie` e `anos` são variáveis do bundle e parâmetros do job. `anos` é a fatia da bronze: `2012` carrega um ano, `2010,2011,2012,2013,2014,2015,2016` carrega a janela inteira. A landing monta a URL `bcdata.sgs.<serie>` com 01/01 e 31/12 daquele ano e recusa data fora dele.
 
 ## Teste local
 
@@ -189,7 +195,7 @@ python -m unittest discover -s tests -v
 
 ## Segredos
 
-A SGS 11 não usa chave. O código não chama `dbutils.secrets`, não lê token e não tem `.env`. Catálogo, schema, volume e URL são parâmetros do bundle.
+A SGS 11 não usa chave. O código não chama `dbutils.secrets.get`, não lê token e não tem `.env`. Quando uma API exige chave, o valor fica num secret scope do Databricks e o notebook só referencia escopo e nome. Esta série não tem o que guardar, então o projeto não cria scope. Catálogo, schema, volume, série e anos são parâmetros do bundle.
 
 Para auditar a árvore antes de publicar:
 

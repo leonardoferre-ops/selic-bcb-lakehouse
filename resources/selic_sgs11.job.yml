@@ -8,10 +8,9 @@ resources:
       name: selic_sgs11_lakehouse
       description: >-
         Medallion da Selic diária (SGS 11), de 01/01/2010 a 31/12/2016.
-        landing grava o JSON no volume e confere contra a API;
-        bronze lê com Auto Loader e confere contra o arquivo;
-        silver aplica três regras de data quality;
-        gold publica dois KPIs.
+        O parâmetro da bronze é o ano. Cada ano é um JSON cru conferido contra a API.
+        A silver faz MERGE pela data de divulgação.
+        A gold publica dois KPIs.
       max_concurrent_runs: 1
       timeout_seconds: 3600
       performance_target: STANDARD
@@ -27,19 +26,17 @@ resources:
           default: ${var.schema}
         - name: volume_name
           default: ${var.volume_name}
-        - name: api_url
-          default: ${var.api_url}
-        - name: data_inicial
-          default: ${var.data_inicial}
-        - name: data_final
-          default: ${var.data_final}
+        - name: serie
+          default: ${var.serie}
+        - name: anos
+          default: ${var.anos}
       environments:
         - environment_key: padrao
           spec:
             environment_version: "6"
       tasks:
         - task_key: landing
-          description: Grava o JSON cru no volume e falha se o arquivo lido de volta diferir da resposta da API.
+          description: Grava um JSON cru por ano e falha se o arquivo lido de volta diferir da resposta da API.
           environment_key: padrao
           spark_python_task:
             python_file: ../src/tasks/landing.py
@@ -50,15 +47,13 @@ resources:
               - "{{job.parameters.schema}}"
               - --volume
               - "{{job.parameters.volume_name}}"
-              - --api-url
-              - "{{job.parameters.api_url}}"
-              - --data-inicial
-              - "{{job.parameters.data_inicial}}"
-              - --data-final
-              - "{{job.parameters.data_final}}"
+              - --serie
+              - "{{job.parameters.serie}}"
+              - --anos
+              - "{{job.parameters.anos}}"
 
         - task_key: bronze
-          description: Auto Loader mantém data e valor crus, adiciona ingestão e origem, e falha se a bronze divergir do arquivo.
+          description: Auto Loader por ano. O ano é a fatia. Falha se a bronze dessa fatia divergir do arquivo.
           depends_on:
             - task_key: landing
           environment_key: padrao
@@ -67,7 +62,7 @@ resources:
             parameters: *parametros
 
         - task_key: silver
-          description: Cria silver_selic com esquema explícito. As três regras de data quality rodam antes da gravação.
+          description: MERGE em silver_selic pela data de divulgação, depois das três regras de data quality.
           depends_on:
             - task_key: bronze
           environment_key: padrao

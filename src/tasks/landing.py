@@ -1,4 +1,4 @@
-"""Landing: grava o JSON cru no volume e só segue se o arquivo lido de volta for a resposta da API."""
+"""Landing: um JSON cru por ano. O ano é a fatia. O arquivo só segue se for igual à API."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 # spark_python_task executa o arquivo com exec(), sem __file__.
 sys.path.insert(0, str(Path(inspect.currentframe().f_code.co_filename).resolve().parents[1]))
 
-from selic_lakehouse.args import analisar
+from selic_lakehouse.args import analisar, url_da_fatia
 from selic_lakehouse.compare import (
     conteudo_igual,
     datas_dentro_da_janela,
@@ -44,7 +44,7 @@ def baixar(url: str, tentativas: int = 3) -> bytes:
             ultimo_erro = erro
             if tentativa < tentativas:
                 time.sleep(2 * tentativa)
-    raise RuntimeError(f"Falha ao consultar a SGS 11: {ultimo_erro}") from ultimo_erro
+    raise RuntimeError(f"Falha ao consultar a SGS: {ultimo_erro}") from ultimo_erro
 
 
 def gravar_e_ler(destino: Path, corpo: bytes) -> bytes:
@@ -64,32 +64,30 @@ def garantir_volume(catalog: str, schema: str, volume: str) -> None:
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS `{catalog}`.`{schema}`")
     spark.sql(
         f"CREATE VOLUME IF NOT EXISTS `{catalog}`.`{schema}`.`{volume}` "
-        "COMMENT 'JSON cru da série SGS 11, em pastas.'"
+        "COMMENT 'JSON cru da SGS, um arquivo por ano.'"
     )
 
 
-def main() -> None:
-    args = analisar()
-    garantir_volume(args.catalog, args.schema, args.volume)
-    corpo = baixar(args.api_url)
+def gravar_fatia(raiz: str, serie: str, ano: str) -> None:
+    url = url_da_fatia(serie, ano)
+    corpo = baixar(url)
     resumo = resumir_serie(corpo)
-    if not datas_dentro_da_janela(resumo["datas"], args.data_inicial, args.data_final):
-        raise RuntimeError(
-            "A API devolveu data fora da janela "
-            f"{args.data_inicial} a {args.data_final}"
-        )
+    inicio = f"01/01/{ano}"
+    fim = f"31/12/{ano}"
+    if not datas_dentro_da_janela(resumo["datas"], inicio, fim):
+        raise RuntimeError(f"A API devolveu data fora do ano {ano}")
 
-    destino = Path(arquivo_landing(raiz_volume(args.catalog, args.schema, args.volume), args.data_inicial, args.data_final))
+    destino = Path(arquivo_landing(raiz, serie, ano))
     lido = gravar_e_ler(destino, corpo)
     if not conteudo_igual(lido, corpo):
         destino.unlink(missing_ok=True)
         raise RuntimeError(
-            "O arquivo no volume difere da resposta da API. "
-            f"api_sha256={sha256_hex(corpo)} arquivo_sha256={sha256_hex(lido)} "
-            f"api_bytes={len(corpo)} arquivo_bytes={len(lido)}"
+            f"O arquivo de {ano} difere da resposta da API. "
+            f"api_sha256={sha256_hex(corpo)} arquivo_sha256={sha256_hex(lido)}"
         )
 
     print("LANDING_OK")
+    print(f"fatia=ano serie={serie} ano={ano}")
     print(f"path={destino}")
     print(f"bytes={len(corpo)}")
     print(f"sha256={sha256_hex(corpo)}")
@@ -97,6 +95,17 @@ def main() -> None:
     print(f"primeira={resumo['primeira']}")
     print(f"ultima={resumo['ultima']}")
     print("conferencia=arquivo_igual_a_resposta_da_api")
+
+
+def main() -> None:
+    args = analisar()
+    garantir_volume(args.catalog, args.schema, args.volume)
+    raiz = raiz_volume(args.catalog, args.schema, args.volume)
+    print(f"LANDING_FATIAS serie={args.serie} anos={','.join(args.anos)}")
+    for indice, ano in enumerate(args.anos):
+        gravar_fatia(raiz, args.serie, ano)
+        if indice + 1 < len(args.anos):
+            time.sleep(1)
 
 
 if __name__ == "__main__":

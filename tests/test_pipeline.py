@@ -11,7 +11,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-from selic_lakehouse.args import analisar, validar_url  # noqa: E402
+from selic_lakehouse.args import analisar, url_da_fatia, validar_url  # noqa: E402
 from selic_lakehouse.compare import (  # noqa: E402
     conteudo_igual,
     datas_dentro_da_janela,
@@ -46,11 +46,11 @@ class ConferenciaTeste(unittest.TestCase):
             resumir_serie(b'[{"data":"04/01/2010","valor":"0.03","extra":"1"}]')
 
     def test_url_publica_da_serie_11(self):
-        url = (
-            "https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados"
-            "?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2016"
-        )
+        url = url_da_fatia("11", "2012")
         self.assertEqual(validar_url(url), url)
+        self.assertIn("bcdata.sgs.11", url)
+        self.assertIn("dataInicial=01/01/2012", url)
+        self.assertIn("dataFinal=31/12/2012", url)
         with self.assertRaises(ValueError):
             validar_url("https://exemplo.interno/dados")
         with self.assertRaises(ValueError):
@@ -68,19 +68,32 @@ class ConferenciaTeste(unittest.TestCase):
                     "selic_bcb",
                     "--volume",
                     "landing_selic",
-                    "--api-url",
-                    "https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json",
-                    "--data-inicial",
-                    "01/01/2010",
-                    "--data-final",
-                    "31/12/2016",
+                    "--serie",
+                    "11",
+                    "--anos",
+                    "2010",
+                ]
+            )
+        with self.assertRaises(ValueError):
+            analisar(
+                [
+                    "--catalog",
+                    "workspace",
+                    "--schema",
+                    "selic_bcb",
+                    "--volume",
+                    "landing_selic",
+                    "--serie",
+                    "11",
+                    "--anos",
+                    "2010,2010",
                 ]
             )
 
-    def test_pasta_de_landing_nao_vira_particao(self):
-        caminho = arquivo_landing(raiz_volume("main", "selic_bcb", "landing_selic"), "01/01/2010", "31/12/2016")
+    def test_pasta_de_landing_e_a_fatia_do_ano(self):
+        caminho = arquivo_landing(raiz_volume("workspace", "selic_bcb", "landing_selic"), "11", "2012")
         self.assertNotIn("=", caminho)
-        self.assertTrue(caminho.endswith("/raw/sgs_11/01-01-2010_31-12-2016/sgs_11.json"))
+        self.assertTrue(caminho.endswith("/raw/sgs_11/2012/sgs_11.json"))
 
     def test_tres_regras_de_data_quality(self):
         nomes = [nome for nome, _sql in REGRAS]
@@ -99,11 +112,15 @@ class ConferenciaTeste(unittest.TestCase):
     def test_sql_de_silver_e_gold_tem_comentario_e_create(self):
         for nome in ("silver_selic.sql", "gold_selic_anual.sql", "gold_selic_mensal.sql"):
             texto = (RAIZ / "src" / "sql" / nome).read_text(encoding="utf-8")
-            carga = (RAIZ / "src" / "sql" / nome.replace(".sql", "_load.sql")).read_text(encoding="utf-8")
             self.assertIn("CREATE TABLE IF NOT EXISTS", texto)
             self.assertIn("COMMENT", texto)
+        silver = (RAIZ / "src" / "sql" / "silver_selic_load.sql").read_text(encoding="utf-8")
+        self.assertIn("MERGE INTO", silver)
+        self.assertIn("destino.data_referencia = origem.data_referencia", silver)
+        for nome in ("gold_selic_anual_load.sql", "gold_selic_mensal_load.sql"):
+            carga = (RAIZ / "src" / "sql" / nome).read_text(encoding="utf-8")
             self.assertIn("INSERT OVERWRITE TABLE", carga)
-            self.assertNotIn("MERGE", texto + carga)
+            self.assertNotIn("MERGE", carga)
 
 
 if __name__ == "__main__":

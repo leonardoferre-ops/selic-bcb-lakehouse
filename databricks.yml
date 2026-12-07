@@ -19,15 +19,12 @@ variables:
   volume_name:
     description: Volume managed com o JSON cru.
     default: landing_selic
-  api_url:
-    description: Consulta pública da SGS 11. Sem chave.
-    default: "https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2016"
-  data_inicial:
-    description: Início da janela, no formato dd/MM/yyyy. Igual ao da URL.
-    default: "01/01/2010"
-  data_final:
-    description: Fim da janela, no formato dd/MM/yyyy. Igual ao da URL.
-    default: "31/12/2016"
+  serie:
+    description: Código SGS. 11 é a Selic diária, em percentual ao dia.
+    default: "11"
+  anos:
+    description: Fatia da bronze. Anos separados por vírgula. Cada ano vira um JSON cru.
+    default: "2010,2011,2012,2013,2014,2015,2016"
 
 targets:
   dev:

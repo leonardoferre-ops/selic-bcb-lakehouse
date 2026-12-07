@@ -1,4 +1,4 @@
-"""Bronze: Auto Loader lê o JSON cru e acrescenta só colunas de controle."""
+"""Bronze: Auto Loader por ano. O ano é o parâmetro da fatia; o arquivo permanece cru."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from selic_lakehouse.args import analisar
 from selic_lakehouse.paths import (
     arquivo_landing,
     checkpoint_bronze,
-    pasta_raw,
+    pasta_do_ano,
     raiz_volume,
     schema_bronze,
     sufixo_arquivo,
@@ -46,7 +46,16 @@ def _gravar_lote(nome_tabela: str):
     return gravar
 
 
-def _conferir(spark, nome_tabela: str, caminho_arquivo: str, sufixo: str) -> None:
+def _remover_layout_antigo(spark, nome: str, serie: str) -> None:
+    """A carga anterior gravava a janela inteira num arquivo só. A fatia agora é o ano."""
+    spark.sql(
+        f"DELETE FROM {nome} "
+        f"WHERE _source_file IS NULL "
+        f"OR _source_file NOT RLIKE '/sgs_{serie}/[0-9]{{4}}/'"
+    )
+
+
+def _conferir(spark, nome_tabela: str, caminho_arquivo: str, sufixo: str, serie: str, ano: str) -> None:
     arquivo = (
         spark.read.option("multiLine", True)
         .option("mode", "FAILFAST")
@@ -54,31 +63,55 @@ def _conferir(spark, nome_tabela: str, caminho_arquivo: str, sufixo: str) -> Non
         .json(caminho_arquivo)
     )
     bronze = spark.table(nome_tabela).select("data", "valor", "_source_file", "_ingested_at")
-    nulos_controle = bronze.filter(
+    deste_arquivo = bronze.filter(F.col("_source_file").endswith(sufixo))
+    nulos_controle = deste_arquivo.filter(
         F.col("_source_file").isNull() | F.col("_ingested_at").isNull()
     ).count()
     if nulos_controle:
-        raise RuntimeError(f"Bronze com coluna de controle nula: {nulos_controle} linhas")
+        raise RuntimeError(f"Bronze {ano} com coluna de controle nula: {nulos_controle} linhas")
 
-    deste_arquivo = bronze.filter(F.col("_source_file").endswith(sufixo)).select("data", "valor")
-    so_no_arquivo = arquivo.subtract(deste_arquivo).count()
-    so_na_bronze = deste_arquivo.subtract(arquivo).count()
-    if arquivo.count() != deste_arquivo.count() or so_no_arquivo or so_na_bronze:
+    negocio = deste_arquivo.select("data", "valor")
+    so_no_arquivo = arquivo.subtract(negocio).count()
+    so_na_bronze = negocio.subtract(arquivo).count()
+    if arquivo.count() != negocio.count() or so_no_arquivo or so_na_bronze:
         raise RuntimeError(
-            "A bronze não reproduz o arquivo. "
-            f"arquivo={arquivo.count()} bronze={deste_arquivo.count()} "
+            f"A bronze do ano {ano} não reproduz o arquivo. "
+            f"arquivo={arquivo.count()} bronze={negocio.count()} "
             f"so_no_arquivo={so_no_arquivo} so_na_bronze={so_na_bronze}"
         )
-    outras = bronze.filter(~F.col("_source_file").endswith(sufixo)).count()
-    if outras:
-        raise RuntimeError(
-            f"A bronze tem {outras} linhas de outro arquivo. O conteúdo tem de ser o desta landing."
-        )
     print("BRONZE_OK")
-    print(f"linhas={deste_arquivo.count()}")
+    print(f"parametro_fatia=ano serie={serie} ano={ano}")
+    print(f"linhas={negocio.count()}")
     print(f"arquivo_linhas={arquivo.count()}")
     print("conferencia=colunas_data_e_valor_iguais_ao_arquivo")
     print("controle=_ingested_at,_source_file")
+
+
+def _ingerir_ano(spark, raiz: str, nome: str, serie: str, ano: str) -> None:
+    leitura = (
+        spark.readStream.format("cloudFiles")
+        .option("cloudFiles.format", "json")
+        .option("cloudFiles.schemaLocation", schema_bronze(raiz, serie, ano))
+        .option("cloudFiles.schemaEvolutionMode", "none")
+        .option("cloudFiles.inferColumnTypes", "false")
+        .option("cloudFiles.includeExistingFiles", "true")
+        .option("pathGlobFilter", "*.json")
+        .option("multiLine", "true")
+        .option("mode", "FAILFAST")
+        .schema(ESQUEMA_CRU)
+        .load(pasta_do_ano(raiz, serie, ano))
+    )
+    with_controle = leitura.withColumn("_ingested_at", F.current_timestamp()).withColumn(
+        "_source_file", F.col("_metadata.file_path")
+    )
+    consulta = (
+        with_controle.writeStream.option("checkpointLocation", checkpoint_bronze(raiz, serie, ano))
+        .trigger(availableNow=True)
+        .foreachBatch(_gravar_lote(nome))
+        .start()
+    )
+    consulta.awaitTermination()
+    _conferir(spark, nome, arquivo_landing(raiz, serie, ano), sufixo_arquivo(serie, ano), serie, ano)
 
 
 def main() -> None:
@@ -87,36 +120,10 @@ def main() -> None:
     raiz = raiz_volume(args.catalog, args.schema, args.volume)
     nome = tabela(args.catalog, args.schema, TABELA)
     spark.sql(render(ler_sql("bronze_selic.sql"), args.catalog, args.schema))
-
-    leitura = (
-        spark.readStream.format("cloudFiles")
-        .option("cloudFiles.format", "json")
-        .option("cloudFiles.schemaLocation", schema_bronze(raiz))
-        .option("cloudFiles.schemaEvolutionMode", "none")
-        .option("cloudFiles.inferColumnTypes", "false")
-        .option("cloudFiles.includeExistingFiles", "true")
-        .option("pathGlobFilter", "*.json")
-        .option("multiLine", "true")
-        .option("mode", "FAILFAST")
-        .schema(ESQUEMA_CRU)
-        .load(pasta_raw(raiz))
-    )
-    with_controle = leitura.withColumn("_ingested_at", F.current_timestamp()).withColumn(
-        "_source_file", F.col("_metadata.file_path")
-    )
-    consulta = (
-        with_controle.writeStream.option("checkpointLocation", checkpoint_bronze(raiz))
-        .trigger(availableNow=True)
-        .foreachBatch(_gravar_lote(nome))
-        .start()
-    )
-    consulta.awaitTermination()
-    _conferir(
-        spark,
-        nome,
-        arquivo_landing(raiz, args.data_inicial, args.data_final),
-        sufixo_arquivo(args.data_inicial, args.data_final),
-    )
+    _remover_layout_antigo(spark, nome, args.serie)
+    print(f"BRONZE_FATIAS serie={args.serie} anos={','.join(args.anos)}")
+    for ano in args.anos:
+        _ingerir_ano(spark, raiz, nome, args.serie, ano)
 
 
 if __name__ == "__main__":
