@@ -28,8 +28,8 @@ REGRAS: list[tuple[str, str]] = [
             THEN 'PASS' ELSE 'FAIL'
           END AS resultado,
           CONCAT(
-            'linhas=', CAST(COUNT(*) AS STRING),
-            ' nulos=', CAST(SUM(CASE WHEN data_referencia IS NULL THEN 1 ELSE 0 END) AS STRING)
+            'violacoes=', CAST(SUM(CASE WHEN data_referencia IS NULL THEN 1 ELSE 0 END) AS STRING),
+            ' linhas=', CAST(COUNT(*) AS STRING)
           ) AS detalhe
         FROM {VISTA_CANDIDATA}
         """,
@@ -46,7 +46,8 @@ REGRAS: list[tuple[str, str]] = [
             THEN 'PASS' ELSE 'FAIL'
           END AS resultado,
           CONCAT(
-            'linhas=', CAST(COUNT(*) AS STRING),
+            'violacoes=', CAST(COUNT(*) - COUNT(DISTINCT data_referencia) AS STRING),
+            ' linhas=', CAST(COUNT(*) AS STRING),
             ' distintas=', CAST(COUNT(DISTINCT data_referencia) AS STRING)
           ) AS detalhe
         FROM {VISTA_CANDIDATA}
@@ -66,10 +67,30 @@ REGRAS: list[tuple[str, str]] = [
             THEN 'PASS' ELSE 'FAIL'
           END AS resultado,
           CONCAT(
-            'min=', COALESCE(CAST(MIN(taxa_selic_percentual_dia) AS STRING), 'nulo'),
+            'violacoes=', CAST(SUM(CASE WHEN {_INTERVALO} THEN 0 ELSE 1 END) AS STRING),
+            ' min=', COALESCE(CAST(MIN(taxa_selic_percentual_dia) AS STRING), 'nulo'),
             ' max=', COALESCE(CAST(MAX(taxa_selic_percentual_dia) AS STRING), 'nulo'),
-            ' fora=', CAST(SUM(CASE WHEN {_INTERVALO} THEN 0 ELSE 1 END) AS STRING),
             ' limite=({MINIMO_EXCLUSIVO}, {MAXIMO_EXCLUSIVO}) exclusivo, percentual ao dia'
+          ) AS detalhe
+        FROM {VISTA_CANDIDATA}
+        """,
+    ),
+    (
+        "data_nao_futura",
+        f"""
+        -- Regra 4. A data de divulgação não está no futuro.
+        -- Na série consultada, 2010 a 2016, o último dia é 30/12/2016.
+        -- Uma data depois de hoje não é divulgação já publicada pelo Banco Central.
+        SELECT
+          'data_nao_futura' AS regra,
+          CASE
+            WHEN COUNT(*) > 0
+             AND SUM(CASE WHEN data_referencia > current_date() THEN 1 ELSE 0 END) = 0
+            THEN 'PASS' ELSE 'FAIL'
+          END AS resultado,
+          CONCAT(
+            'violacoes=', CAST(SUM(CASE WHEN data_referencia > current_date() THEN 1 ELSE 0 END) AS STRING),
+            ' linhas=', CAST(COUNT(*) AS STRING)
           ) AS detalhe
         FROM {VISTA_CANDIDATA}
         """,

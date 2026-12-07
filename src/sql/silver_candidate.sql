@@ -7,5 +7,5 @@
 SELECT
   to_date(data, 'dd/MM/yyyy') AS data_referencia,
   CAST(valor AS DECIMAL(18, 8)) AS taxa_selic_percentual_dia
-FROM {{catalog}}.{{schema}}.bronze_selic_sgs11
+FROM {{catalog}}.`bronze`.sgs_{{serie}}
 WHERE {{filtro_fatia}}

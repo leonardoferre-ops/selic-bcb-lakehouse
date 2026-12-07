@@ -57,21 +57,23 @@ def url_da_fatia(serie: str, ano: str) -> str:
     )
 
 
+def montar(catalog: str, serie: str, ano: str) -> argparse.Namespace:
+    """Os widgets do notebook. O caminho e a tabela saem de catalog, serie e ano."""
+    return argparse.Namespace(
+        catalog=validar_nome(catalog, "catalog"),
+        serie=validar_serie(serie),
+        anos=validar_anos(ano),
+    )
+
+
 def analisar(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Pipeline Selic fatiado por ano")
     parser.add_argument("--catalog", required=True)
-    parser.add_argument("--schema", required=True)
-    parser.add_argument("--volume", required=True)
     parser.add_argument("--serie", required=True, help="Código SGS. 11 é a Selic diária.")
     parser.add_argument(
-        "--anos",
+        "--ano",
         required=True,
-        help="Fatia da bronze. Um ano ou vários separados por vírgula.",
+        help="Widget da bronze. Um ano ou vários separados por vírgula.",
     )
     args = parser.parse_args(argv)
-    args.catalog = validar_nome(args.catalog, "catalog")
-    args.schema = validar_nome(args.schema, "schema")
-    args.volume = validar_nome(args.volume, "volume")
-    args.serie = validar_serie(args.serie)
-    args.anos = validar_anos(args.anos)
-    return args
+    return montar(args.catalog, args.serie, args.ano)

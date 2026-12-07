@@ -17,15 +17,14 @@ from selic_lakehouse.paths import (
     arquivo_landing,
     checkpoint_bronze,
     pasta_do_ano,
-    raiz_volume,
+    raiz_landing,
     schema_bronze,
     sufixo_arquivo,
-    tabela,
+    tabela_bronze,
 )
 from selic_lakehouse.spark_session import obter_spark
 from selic_lakehouse.sql_io import ler_sql, render
 
-TABELA = "bronze_selic_sgs11"
 ESQUEMA_CRU = StructType(
     [
         StructField("data", StringType(), True),
@@ -114,14 +113,16 @@ def _ingerir_ano(spark, raiz: str, nome: str, serie: str, ano: str) -> None:
     _conferir(spark, nome, arquivo_landing(raiz, serie, ano), sufixo_arquivo(serie, ano), serie, ano)
 
 
-def main() -> None:
-    args = analisar()
+def main(args=None) -> None:
+    args = analisar() if args is None else args
     spark = obter_spark()
-    raiz = raiz_volume(args.catalog, args.schema, args.volume)
-    nome = tabela(args.catalog, args.schema, TABELA)
-    spark.sql(render(ler_sql("bronze_selic.sql"), args.catalog, args.schema))
+    raiz = raiz_landing(args.catalog)
+    nome = tabela_bronze(args.catalog, args.serie)
+    spark.sql(render(ler_sql("bronze_selic.sql"), args.catalog, args.serie))
     _remover_layout_antigo(spark, nome, args.serie)
     print(f"BRONZE_FATIAS serie={args.serie} anos={','.join(args.anos)}")
+    print(f"tabela={nome}")
+    print(f"landing={raiz}")
     for ano in args.anos:
         _ingerir_ano(spark, raiz, nome, args.serie, ano)
 

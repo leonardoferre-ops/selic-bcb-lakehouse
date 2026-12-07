@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import sys
 import time
 import urllib.request
@@ -18,7 +19,7 @@ from selic_lakehouse.compare import (
     resumir_serie,
     sha256_hex,
 )
-from selic_lakehouse.paths import arquivo_landing, raiz_volume
+from selic_lakehouse.paths import arquivo_landing, raiz_landing
 from selic_lakehouse.spark_session import obter_spark
 
 
@@ -59,13 +60,26 @@ def gravar_e_ler(destino: Path, corpo: bytes) -> bytes:
     return lido
 
 
-def garantir_volume(catalog: str, schema: str, volume: str) -> None:
+def garantir_volume(catalog: str) -> None:
     spark = obter_spark()
-    spark.sql(f"CREATE SCHEMA IF NOT EXISTS `{catalog}`.`{schema}`")
+    camadas = (
+        ("bronze", "Camada bronze. Arquivo cru da SGS e colunas de controle."),
+        ("silver", "Camada silver. Contrato, grão diário e MERGE."),
+        ("gold", "Camada gold. Uma tabela por pergunta de negócio."),
+    )
+    for schema, comentario in camadas:
+        spark.sql(f"CREATE SCHEMA IF NOT EXISTS `{catalog}`.`{schema}` COMMENT '{comentario}'")
     spark.sql(
-        f"CREATE VOLUME IF NOT EXISTS `{catalog}`.`{schema}`.`{volume}` "
+        f"CREATE VOLUME IF NOT EXISTS `{catalog}`.`bronze`.`landing` "
         "COMMENT 'JSON cru da SGS, um arquivo por ano.'"
     )
+
+
+def contar_registros(corpo: bytes) -> int:
+    dados = json.loads(corpo.decode("utf-8"))
+    if not isinstance(dados, list):
+        raise RuntimeError("A resposta da API não é uma lista JSON")
+    return len(dados)
 
 
 def gravar_fatia(raiz: str, serie: str, ano: str) -> None:
@@ -79,10 +93,13 @@ def gravar_fatia(raiz: str, serie: str, ano: str) -> None:
 
     destino = Path(arquivo_landing(raiz, serie, ano))
     lido = gravar_e_ler(destino, corpo)
-    if not conteudo_igual(lido, corpo):
+    api_linhas = contar_registros(corpo)
+    arquivo_linhas = contar_registros(lido)
+    if api_linhas != arquivo_linhas or api_linhas != resumo["linhas"] or not conteudo_igual(lido, corpo):
         destino.unlink(missing_ok=True)
         raise RuntimeError(
-            f"O arquivo de {ano} difere da resposta da API. "
+            f"O arquivo de {ano} diverge da API. "
+            f"api_linhas={api_linhas} arquivo_linhas={arquivo_linhas} "
             f"api_sha256={sha256_hex(corpo)} arquivo_sha256={sha256_hex(lido)}"
         )
 
@@ -91,16 +108,17 @@ def gravar_fatia(raiz: str, serie: str, ano: str) -> None:
     print(f"path={destino}")
     print(f"bytes={len(corpo)}")
     print(f"sha256={sha256_hex(corpo)}")
-    print(f"linhas={resumo['linhas']}")
+    print(f"api_linhas={api_linhas}")
+    print(f"arquivo_linhas={arquivo_linhas}")
     print(f"primeira={resumo['primeira']}")
     print(f"ultima={resumo['ultima']}")
-    print("conferencia=arquivo_igual_a_resposta_da_api")
+    print("conferencia=contagem_do_arquivo_igual_a_contagem_da_api")
 
 
-def main() -> None:
-    args = analisar()
-    garantir_volume(args.catalog, args.schema, args.volume)
-    raiz = raiz_volume(args.catalog, args.schema, args.volume)
+def main(args=None) -> None:
+    args = args or analisar()
+    garantir_volume(args.catalog)
+    raiz = raiz_landing(args.catalog)
     print(f"LANDING_FATIAS serie={args.serie} anos={','.join(args.anos)}")
     for indice, ano in enumerate(args.anos):
         gravar_fatia(raiz, args.serie, ano)

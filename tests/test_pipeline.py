@@ -11,14 +11,20 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-from selic_lakehouse.args import analisar, url_da_fatia, validar_url  # noqa: E402
+from selic_lakehouse.args import analisar, montar, url_da_fatia, validar_url  # noqa: E402
 from selic_lakehouse.compare import (  # noqa: E402
     conteudo_igual,
     datas_dentro_da_janela,
     resumir_serie,
     sha256_hex,
 )
-from selic_lakehouse.paths import arquivo_landing, raiz_volume  # noqa: E402
+from selic_lakehouse.paths import (  # noqa: E402
+    arquivo_landing,
+    raiz_landing,
+    tabela_bronze,
+    tabela_gold_anual,
+    tabela_silver,
+)
 from selic_lakehouse.qualidade import MAXIMO_EXCLUSIVO, MINIMO_EXCLUSIVO, REGRAS  # noqa: E402
 
 
@@ -58,69 +64,71 @@ class ConferenciaTeste(unittest.TestCase):
 
     def test_parametros_rejeitam_nome_com_caminho(self):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            analisar(["--schema", "selic_bcb"])
+            analisar(["--serie", "11"])
         with self.assertRaises(ValueError):
-            analisar(
-                [
-                    "--catalog",
-                    "../segredo",
-                    "--schema",
-                    "selic_bcb",
-                    "--volume",
-                    "landing_selic",
-                    "--serie",
-                    "11",
-                    "--anos",
-                    "2010",
-                ]
-            )
+            analisar(["--catalog", "../segredo", "--serie", "11", "--ano", "2010"])
         with self.assertRaises(ValueError):
-            analisar(
-                [
-                    "--catalog",
-                    "workspace",
-                    "--schema",
-                    "selic_bcb",
-                    "--volume",
-                    "landing_selic",
-                    "--serie",
-                    "11",
-                    "--anos",
-                    "2010,2010",
-                ]
-            )
+            montar("workspace", "11", "2010,2010")
 
-    def test_pasta_de_landing_e_a_fatia_do_ano(self):
-        caminho = arquivo_landing(raiz_volume("workspace", "selic_bcb", "landing_selic"), "11", "2012")
+    def test_caminho_e_tabela_saem_da_serie_e_do_ano(self):
+        caminho = arquivo_landing(raiz_landing("workspace"), "11", "2012")
+        self.assertEqual(
+            caminho,
+            "/Volumes/workspace/bronze/landing/raw/sgs_11/2012/sgs_11.json",
+        )
         self.assertNotIn("=", caminho)
-        self.assertTrue(caminho.endswith("/raw/sgs_11/2012/sgs_11.json"))
+        self.assertEqual(tabela_bronze("workspace", "11"), "`workspace`.`bronze`.`sgs_11`")
+        self.assertEqual(tabela_silver("workspace", "11"), "`workspace`.`silver`.`sgs_11`")
+        self.assertEqual(tabela_gold_anual("workspace", "11"), "`workspace`.`gold`.`sgs_11_anual`")
+        parametros = montar("workspace", "11", "2012")
+        self.assertEqual(parametros.anos, ["2012"])
 
     def test_tres_regras_de_data_quality(self):
         nomes = [nome for nome, _sql in REGRAS]
         self.assertEqual(
             nomes,
-            ["chave_nao_nula", "chave_sem_repeticao", "valor_intervalo_plausivel"],
+            [
+                "chave_nao_nula",
+                "chave_sem_repeticao",
+                "valor_intervalo_plausivel",
+                "data_nao_futura",
+            ],
         )
         sql = "\n".join(texto for _nome, texto in REGRAS)
         self.assertIn("data_referencia IS NULL", sql)
         self.assertIn("COUNT(DISTINCT data_referencia)", sql)
+        self.assertIn("violacoes=", sql)
+        self.assertIn("current_date()", sql)
         self.assertIn(f"> {MINIMO_EXCLUSIVO}", sql)
         self.assertIn(f"< {MAXIMO_EXCLUSIVO}", sql)
         self.assertLess(0.02726, MAXIMO_EXCLUSIVO)
         self.assertGreater(0.052531, MINIMO_EXCLUSIVO)
 
     def test_sql_de_silver_e_gold_tem_comentario_e_create(self):
-        for nome in ("silver_selic.sql", "gold_selic_anual.sql", "gold_selic_mensal.sql"):
+        silver = (RAIZ / "src" / "sql" / "silver_selic.sql").read_text(encoding="utf-8")
+        self.assertIn("CREATE TABLE IF NOT EXISTS", silver)
+        self.assertIn("COMMENT", silver)
+        carga_silver = (RAIZ / "src" / "sql" / "silver_selic_load.sql").read_text(encoding="utf-8")
+        self.assertIn("MERGE INTO", carga_silver)
+        self.assertIn("destino.data_referencia = origem.data_referencia", carga_silver)
+        for nome in ("gold_selic_anual.sql", "gold_selic_mensal.sql"):
             texto = (RAIZ / "src" / "sql" / nome).read_text(encoding="utf-8")
-            self.assertIn("CREATE TABLE IF NOT EXISTS", texto)
+            self.assertIn("CREATE OR REPLACE TABLE", texto)
             self.assertIn("COMMENT", texto)
-        silver = (RAIZ / "src" / "sql" / "silver_selic_load.sql").read_text(encoding="utf-8")
-        self.assertIn("MERGE INTO", silver)
-        self.assertIn("destino.data_referencia = origem.data_referencia", silver)
+            self.assertIn("soma_taxa_diaria", texto)
         for nome in ("gold_selic_anual_load.sql", "gold_selic_mensal_load.sql"):
             carga = (RAIZ / "src" / "sql" / nome).read_text(encoding="utf-8")
-            self.assertIn("INSERT OVERWRITE TABLE", carga)
+            self.assertIn("INSERT INTO", carga)
+            self.assertIn("soma_taxa_diaria", carga)
             self.assertNotIn("MERGE", carga)
+
+    def test_notebooks_usam_o_widget_ano(self):
+        for nome in ("landing.py", "bronze.py", "silver.py", "gold.py"):
+            texto = (RAIZ / "notebooks" / nome).read_text(encoding="utf-8")
+            self.assertIn('# Databricks notebook source', texto)
+            self.assertIn('dbutils.widgets.text("ano"', texto)
+            self.assertNotIn("/Volumes/workspace/", texto)
+            self.assertNotIn("bronze_selic_sgs11", texto)
 
 
 if __name__ == "__main__":

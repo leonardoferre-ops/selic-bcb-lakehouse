@@ -2,7 +2,13 @@ resources:
   volumes:
     landing_selic:
       catalog_name: ${var.catalog}
-      schema_name: ${var.schema}
-      name: ${var.volume_name}
+      schema_name: selic_bcb
+      name: landing_selic
       volume_type: MANAGED
-      comment: Arquivos crus da API SGS 11, em pastas, antes de qualquer transformação.
+      comment: Carga anterior. O pipeline atual grava em bronze.landing.
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: bronze
+      name: landing
+      volume_type: MANAGED
+      comment: Arquivos crus da API SGS, um JSON por ano, antes de qualquer transformação.

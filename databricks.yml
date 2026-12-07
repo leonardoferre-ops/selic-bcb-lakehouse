@@ -12,18 +12,12 @@ include:
 
 variables:
   catalog:
-    description: Catálogo do Unity Catalog. No workspace Production o catálogo de trabalho é workspace.
-  schema:
-    description: Schema do projeto.
-    default: selic_bcb
-  volume_name:
-    description: Volume managed com o JSON cru.
-    default: landing_selic
+    description: Catálogo próprio. Neste workspace o único catálogo managed gravável é workspace.
   serie:
     description: Código SGS. 11 é a Selic diária, em percentual ao dia.
     default: "11"
-  anos:
-    description: Fatia da bronze. Anos separados por vírgula. Cada ano vira um JSON cru.
+  ano:
+    description: Widget da bronze. Um ano ou vários separados por vírgula. Cada ano é uma fatia.
     default: "2010,2011,2012,2013,2014,2015,2016"
 
 targets:
