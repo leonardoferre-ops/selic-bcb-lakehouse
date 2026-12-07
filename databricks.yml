@@ -1,0 +1,40 @@
+# Lakehouse da Selic diária (SGS 11), da API do Banco Central até a gold.
+# A série é pública. Este bundle não declara secret, token nem chave.
+bundle:
+  name: selic_sgs11_lakehouse
+
+sync:
+  exclude:
+    - tests/**
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catálogo do Unity Catalog. No workspace Production o catálogo de trabalho é workspace.
+  schema:
+    description: Schema do projeto.
+    default: selic_bcb
+  volume_name:
+    description: Volume managed com o JSON cru.
+    default: landing_selic
+  api_url:
+    description: Consulta pública da SGS 11. Sem chave.
+    default: "https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2016"
+  data_inicial:
+    description: Início da janela, no formato dd/MM/yyyy. Igual ao da URL.
+    default: "01/01/2010"
+  data_final:
+    description: Fim da janela, no formato dd/MM/yyyy. Igual ao da URL.
+    default: "31/12/2016"
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      profile: production
+      host: https://dbc-503d5c8e-e805.cloud.databricks.com
+    variables:
+      catalog: workspace

@@ -1,0 +1,87 @@
+# Job parametrizado. STANDARD: batch histórico, sem SLA de latência.
+# Sem new_cluster: cada tarefa roda em serverless.
+# A API é pública. Nenhum parâmetro carrega segredo.
+
+resources:
+  jobs:
+    selic_sgs11_lakehouse:
+      name: selic_sgs11_lakehouse
+      description: >-
+        Medallion da Selic diária (SGS 11), de 01/01/2010 a 31/12/2016.
+        landing grava o JSON no volume e confere contra a API;
+        bronze lê com Auto Loader e confere contra o arquivo;
+        silver aplica três regras de data quality;
+        gold publica dois KPIs.
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      performance_target: STANDARD
+      tags:
+        aidevkit_project: ai-dev-kit
+        projeto: selic-sgs11
+      queue:
+        enabled: true
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: volume_name
+          default: ${var.volume_name}
+        - name: api_url
+          default: ${var.api_url}
+        - name: data_inicial
+          default: ${var.data_inicial}
+        - name: data_final
+          default: ${var.data_final}
+      environments:
+        - environment_key: padrao
+          spec:
+            environment_version: "6"
+      tasks:
+        - task_key: landing
+          description: Grava o JSON cru no volume e falha se o arquivo lido de volta diferir da resposta da API.
+          environment_key: padrao
+          spark_python_task:
+            python_file: ../src/tasks/landing.py
+            parameters: &parametros
+              - --catalog
+              - "{{job.parameters.catalog}}"
+              - --schema
+              - "{{job.parameters.schema}}"
+              - --volume
+              - "{{job.parameters.volume_name}}"
+              - --api-url
+              - "{{job.parameters.api_url}}"
+              - --data-inicial
+              - "{{job.parameters.data_inicial}}"
+              - --data-final
+              - "{{job.parameters.data_final}}"
+
+        - task_key: bronze
+          description: Auto Loader mantém data e valor crus, adiciona ingestão e origem, e falha se a bronze divergir do arquivo.
+          depends_on:
+            - task_key: landing
+          environment_key: padrao
+          spark_python_task:
+            python_file: ../src/tasks/bronze.py
+            parameters: *parametros
+
+        - task_key: silver
+          description: Cria silver_selic com esquema explícito. As três regras de data quality rodam antes da gravação.
+          depends_on:
+            - task_key: bronze
+          environment_key: padrao
+          spark_python_task:
+            python_file: ../src/tasks/silver.py
+            parameters: *parametros
+
+        - task_key: gold
+          description: >-
+            Cria gold_selic_anual (patamar e acumulado por ano) e
+            gold_selic_mensal (direção da média e acumulado por mês).
+          depends_on:
+            - task_key: silver
+          environment_key: padrao
+          spark_python_task:
+            python_file: ../src/tasks/gold.py
+            parameters: *parametros
