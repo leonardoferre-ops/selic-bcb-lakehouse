@@ -7,10 +7,9 @@ resources:
     selic_sgs11_lakehouse:
       name: selic_sgs11_lakehouse
       description: >-
-        Medallion da Selic diária (SGS 11), de 01/01/2010 a 31/12/2016.
-        O parâmetro da bronze é o ano. Cada ano é um JSON cru conferido contra a API.
-        A silver faz MERGE pela data de divulgação.
-        A gold publica dois KPIs.
+        Medallion da Selic diária (SGS 11). O widget ano é a fatia da bronze.
+        Landing confere a contagem contra a API. Silver faz MERGE duas vezes.
+        Gold confere a soma contra a silver.
       max_concurrent_runs: 1
       timeout_seconds: 3600
       performance_target: STANDARD
@@ -22,61 +21,48 @@ resources:
       parameters:
         - name: catalog
           default: ${var.catalog}
-        - name: schema
-          default: ${var.schema}
-        - name: volume_name
-          default: ${var.volume_name}
         - name: serie
           default: ${var.serie}
-        - name: anos
-          default: ${var.anos}
+        - name: ano
+          default: ${var.ano}
       environments:
         - environment_key: padrao
           spec:
             environment_version: "6"
       tasks:
         - task_key: landing
-          description: Grava um JSON cru por ano e falha se o arquivo lido de volta diferir da resposta da API.
+          description: Grava um JSON por ano e falha se a contagem do arquivo divergir da API.
           environment_key: padrao
-          spark_python_task:
-            python_file: ../src/tasks/landing.py
-            parameters: &parametros
-              - --catalog
-              - "{{job.parameters.catalog}}"
-              - --schema
-              - "{{job.parameters.schema}}"
-              - --volume
-              - "{{job.parameters.volume_name}}"
-              - --serie
-              - "{{job.parameters.serie}}"
-              - --anos
-              - "{{job.parameters.anos}}"
+          notebook_task: &notebook
+            notebook_path: ../notebooks/landing.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
 
         - task_key: bronze
-          description: Auto Loader por ano. O ano é a fatia. Falha se a bronze dessa fatia divergir do arquivo.
+          description: Notebook único. O ano é o widget. Caminho e tabela saem desse parâmetro.
           depends_on:
             - task_key: landing
           environment_key: padrao
-          spark_python_task:
-            python_file: ../src/tasks/bronze.py
-            parameters: *parametros
+          notebook_task:
+            <<: *notebook
+            notebook_path: ../notebooks/bronze.py
 
         - task_key: silver
-          description: MERGE em silver_selic pela data de divulgação, depois das três regras de data quality.
+          description: Contrato, três regras com contagem de violações e MERGE duas vezes na mesma fatia.
           depends_on:
             - task_key: bronze
           environment_key: padrao
-          spark_python_task:
-            python_file: ../src/tasks/silver.py
-            parameters: *parametros
+          notebook_task:
+            <<: *notebook
+            notebook_path: ../notebooks/silver.py
 
         - task_key: gold
-          description: >-
-            Cria gold_selic_anual (patamar e acumulado por ano) e
-            gold_selic_mensal (direção da média e acumulado por mês).
+          description: Duas tabelas com CREATE OR REPLACE. Cada uma confere a soma contra a silver.
           depends_on:
             - task_key: silver
           environment_key: padrao
-          spark_python_task:
-            python_file: ../src/tasks/gold.py
-            parameters: *parametros
+          notebook_task:
+            <<: *notebook
+            notebook_path: ../notebooks/gold.py
