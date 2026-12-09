@@ -1,37 +1,20 @@
 # Selic diária: da API do Banco Central até a gold
 
-[![SGS 11](https://img.shields.io/badge/SGS_11-pública-1B7F4E)](https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2010)
-[![Databricks](https://img.shields.io/badge/Databricks-serverless-FF3621?logo=databricks&logoColor=white)](https://docs.databricks.com/dev-tools/bundles/)
-[![PySpark](https://img.shields.io/badge/PySpark-bronze-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/docs/latest/api/python/index.html)
-[![Mermaid](https://img.shields.io/badge/Mermaid-diagrama-ff3670?logo=mermaid&logoColor=white)](https://mermaid.js.org)
-[![sem chave](https://img.shields.io/badge/API-sem_chave-555555)](#segredos)
+[![SGS 11](https://img.shields.io/badge/SGS_11-pública-1B7F4E?style=flat-square)](https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2010)
+[![Janela](https://img.shields.io/badge/janela-2010--2016-1C2833?style=flat-square)](#resultado)
+[![Sem chave](https://img.shields.io/badge/API-sem_chave-555555?style=flat-square)](#segredos)
+[![Databricks](https://img.shields.io/badge/Databricks-serverless-FF3621?style=flat-square&logo=databricks&logoColor=white)](https://docs.databricks.com/dev-tools/bundles/)
+[![Bronze](https://img.shields.io/badge/bronze-JSON_cru-CD7F32?style=flat-square)](#fluxo)
+[![Silver](https://img.shields.io/badge/silver-MERGE-8A9BA8?style=flat-square)](#fluxo)
+[![Gold](https://img.shields.io/badge/gold-KPI-C9A227?style=flat-square)](#resultado)
 
-Lakehouse da taxa Selic (série SGS 11) no Databricks. A carga baixa o JSON público, guarda o arquivo cru num volume do Unity Catalog e publica bronze, silver e duas tabelas de KPI. A janela é 01/01/2010 a 31/12/2016.
+Lakehouse da taxa Selic (série SGS 11) no Databricks, de 01/01/2010 a 31/12/2016.
 
-> **Como evoluiu o custo diário do dinheiro, medido pela Selic, entre 2010 e 2016?**
+[<img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/route.svg" width="16" height="16" alt="" /> Fluxo](#fluxo) · [<img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/chart-bar.svg" width="16" height="16" alt="" /> Resultado](#resultado) · [<img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/file-description.svg" width="16" height="16" alt="" /> Contrato](#contrato) · [<img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/player-play.svg" width="16" height="16" alt="" /> Como rodar](#como-rodar) · [<img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/folder.svg" width="16" height="16" alt="" /> Referência](#referencia)
 
-Cada dia útil vem com a data e a taxa em percentual ao dia. `0.032927` significa 0,032927% naquele dia. Fim de semana e feriado não entram: o grão é o dia de divulgação, não o dia de calendário.
+<a id="fluxo"></a>
 
-Na janela carregada, a série tem **1.760** dias úteis, de 04/01/2010 a 30/12/2016. A taxa ficou entre **0,02726** e **0,052531**. A soma das taxas diárias fecha em **72,31802200** na silver e nas duas gold.
-
-| Onde a variação apareceu | Leitura |
-| --- | --- |
-| Maior alta da média mensal | maio de 2010, **+0,002461** |
-| Maior queda da média mensal | março de 2012, **−0,002091** |
-| Maior queda da média anual | 2012, **−0,011327** |
-
-O pipeline não grava esses números no código. Ele compara o arquivo com a resposta ao vivo. Se o Banco Central revisar a série, a conferência usa o corpo novo.
-
-O painel com esses recortes está publicado no workspace: [Selic 2010–2016: patamar e variação](https://dbc-503d5c8e-e805.cloud.databricks.com/sql/dashboardsv3/01f1f41f55fc1ff48591462a9d64b413/published).
-
-| Tabela gold | Pergunta |
-| --- | --- |
-| `workspace.gold.sgs_11_anual` | Qual foi o patamar médio, mínimo e máximo da Selic diária em cada ano entre 2010 e 2016, e quanto a taxa acumulou no ano? |
-| `workspace.gold.sgs_11_mensal` | Em quais meses a média diária da Selic subiu ou caiu em relação ao mês anterior, e quanto a taxa acumulou no mês? |
-
-## Como o dado atravessa o lakehouse
-
-O desenho usa a biblioteca [Mermaid](https://mermaid.js.org) 11. O fonte fica em [`docs/arquitetura.mmd`](docs/arquitetura.mmd). O GitHub desenha o bloco abaixo. Fora do GitHub, abra [`docs/arquitetura.html`](docs/arquitetura.html): a página carrega o Mermaid e mostra o mesmo fluxo. O job não instala essa biblioteca. O serverless segue só com o PySpark que já vem no ambiente.
+## <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/route.svg" width="22" height="22" alt="" /> Fluxo
 
 ```mermaid
 flowchart TD
@@ -42,11 +25,53 @@ flowchart TD
   silver --> mensal["Gold mensal<br/>subiu, caiu ou estável"]
 ```
 
-Landing falha se a contagem do arquivo divergir da API. Bronze falha se `data` e `valor` divergirem do arquivo. Silver falha se alguma regra tiver violação, e o mesmo MERGE roda de novo e tem de alterar 0 linhas. Gold falha se a soma das duas tabelas divergir da silver. Tarefa com falha interrompe as seguintes.
+O desenho está em [`docs/arquitetura.mmd`](docs/arquitetura.mmd). Fora do GitHub, abra [`docs/arquitetura.html`](docs/arquitetura.html).
+
+| Camada | O job falha quando |
+| --- | --- |
+| Landing | a contagem do arquivo diverge da API |
+| Bronze | `data` ou `valor` divergem do arquivo |
+| Silver | alguma regra tem violação, ou o segundo MERGE altera alguma linha |
+| Gold | a soma diverge da silver |
+
+Tarefa com falha interrompe as seguintes.
 
 Compute: serverless com `performance_target: STANDARD` e environment version 6. A carga é batch, histórica e pequena. Nenhuma tarefa pede cluster clássico.
 
-## A biblioteca que faz a carga: PySpark
+<a id="resultado"></a>
+
+## <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/chart-bar.svg" width="22" height="22" alt="" /> Resultado
+
+> **Como evoluiu o custo diário do dinheiro, medido pela Selic, entre 2010 e 2016?**
+
+A taxa caiu em 2012 e 2013 e voltou a subir até 2016. Cada número é a média diária, em percentual ao dia, e o acumulado do ano. `0,037170` significa 0,037170% naquele dia. Fim de semana e feriado não entram.
+
+| Ano | Média ao dia | Acumulada no ano | Direção |
+| --- | --- | --- | --- |
+| 2010 | 0,037170 | 9,78% | sem base |
+| 2011 | 0,043810 | 11,62% | subiu |
+| 2012 | 0,032482 | 8,49% | caiu |
+| 2013 | 0,031236 | 8,22% | caiu |
+| 2014 | 0,040917 | 10,90% | subiu |
+| 2015 | 0,049848 | 13,27% | subiu |
+| 2016 | 0,052281 | 14,02% | subiu |
+
+No mês, a maior alta da média foi maio de 2010 (+0,002461) e a maior queda foi março de 2012 (−0,002091). A série tem 1.760 dias úteis, de 04/01/2010 a 30/12/2016. A soma das taxas diárias fecha em 72,31802200 na silver e nas duas gold.
+
+O pipeline não grava esses números no código. Ele compara o arquivo com a resposta ao vivo. Se o Banco Central revisar a série, a conferência usa o corpo novo.
+
+O painel com esses recortes está publicado no workspace: [Selic 2010–2016: patamar e variação](https://dbc-503d5c8e-e805.cloud.databricks.com/sql/dashboardsv3/01f1f41f55fc1ff48591462a9d64b413/published).
+
+| Tabela gold | Pergunta |
+| --- | --- |
+| `workspace.gold.sgs_11_anual` | Qual foi o patamar médio, mínimo e máximo da Selic diária em cada ano entre 2010 e 2016, e quanto a taxa acumulou no ano? |
+| `workspace.gold.sgs_11_mensal` | Em quais meses a média diária da Selic subiu ou caiu em relação ao mês anterior, e quanto a taxa acumulou no mês? |
+
+<a id="contrato"></a>
+
+## <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/file-description.svg" width="22" height="22" alt="" /> Contrato
+
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/bolt.svg" width="18" height="18" alt="" /> PySpark
 
 O job não instala pacote extra. A biblioteca da transformação é o **PySpark**, que já vem no ambiente serverless. O trecho abaixo está em `src/tasks/bronze.py`: a data que já existe na tabela fica de fora, então rodar o mesmo ano de novo insere 0 linhas.
 
@@ -59,7 +84,7 @@ novos.write.mode("append").saveAsTable(nome_tabela)
 
 O download da API continua na biblioteca padrão (`urllib`). A URL só aceita `https://api.bcb.gov.br` e os parâmetros `formato`, `dataInicial` e `dataFinal`. Não há header de autenticação.
 
-## Como a API foi escolhida
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/api.svg" width="18" height="18" alt="" /> API
 
 A SGS 11 responde em JSON e cabe na cota do Free Edition: 1.760 dias na janela, cerca de 250 por ano. A série é pública. Não existe chave para guardar. `dbutils.secrets.get` é o caminho quando a API exige token; aqui ele não é chamado, porque não há segredo para buscar.
 
@@ -67,7 +92,7 @@ A fatia natural é o **ano**. Ela é o widget da bronze (`ano`). O caminho da la
 
 O catálogo próprio deste workspace é `workspace`. Um segundo catálogo pede storage root, e esta conta só cria isso pela interface. Os schemas do projeto são `bronze`, `silver` e `gold`. O volume `landing` fica em `bronze`.
 
-## O que chega no fim da execução
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/database.svg" width="18" height="18" alt="" /> O que a execução grava
 
 - Um JSON cru por ano, em `/Volumes/workspace/bronze/landing/raw/sgs_11/<ano>/sgs_11.json`
 - `workspace.bronze.sgs_11`: os campos `data` e `valor` como texto, mais `_ingested_at` e `_source_file`
@@ -76,7 +101,7 @@ O catálogo próprio deste workspace é `workspace`. Um segundo catálogo pede s
 - `workspace.gold.sgs_11_mensal`: uma linha por mês
 - O job `selic_sgs11_lakehouse` no Workflows, quatro notebooks em sequência
 
-## Decisão de gravação
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/device-floppy.svg" width="18" height="18" alt="" /> Gravação
 
 | Camada | Método | Por quê |
 | --- | --- | --- |
@@ -95,18 +120,22 @@ DROP TABLE IF EXISTS workspace.bronze.sgs_11;
 
 O checkpoint de cada ano fica em `/Volumes/workspace/bronze/landing/_checkpoints/bronze/sgs_11/<ano>/`.
 
-## Data quality da silver
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/shield-check.svg" width="18" height="18" alt="" /> Qualidade da silver
 
-As regras rodam na visão candidata da fatia, antes do MERGE. Cada uma imprime `violacoes`. Linha que viola não entra na silver: o Job falha. Não há marca de quarentena.
+As regras rodam na visão candidata, antes do MERGE. Cada uma imprime `violacoes`. Linha que viola não entra na silver: o job falha. Não há quarentena. Na janela carregada, a taxa ficou entre 0,02726 e 0,052531, com um registro por dia e última data em 30/12/2016.
 
-Os limites saem da série consultada (2010–2016): mínimo 0,02726, máximo 0,052531, um registro por dia, última data 30/12/2016.
+| Regra | O que reprova |
+| --- | --- |
+| `chave_nao_nula` | data vazia, ou carga sem linha |
+| `chave_sem_repeticao` | o mesmo dia mais de uma vez |
+| `valor_intervalo_plausivel` | taxa fora do intervalo aberto (0, 1), em percentual ao dia |
+| `data_nao_futura` | data de divulgação depois de hoje |
 
-1. **chave_nao_nula.** `data_referencia` preenchida e a carga com pelo menos uma linha.
-2. **chave_sem_repeticao.** Cada dia de divulgação aparece uma vez. Data repetida duplicaria o fator diário na gold.
-3. **valor_intervalo_plausivel.** Taxa estritamente maior que 0 e estritamente menor que 1, em percentual ao dia. 1% num dia seria cerca de vinte vezes o máximo publicado.
-4. **data_nao_futura.** Data de divulgação depois de hoje não é dado já publicado pelo Banco Central.
+<a id="como-rodar"></a>
 
-## Pré-requisitos
+## <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/player-play.svg" width="22" height="22" alt="" /> Como rodar
+
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/list-check.svg" width="18" height="18" alt="" /> Pré-requisitos
 
 - Acesso ao workspace Databricks Production, com permissão para criar schema, volume e tabela no catálogo escolhido
 - [Databricks CLI](https://docs.databricks.com/dev-tools/cli/) atual (este projeto foi exercitado com a 1.30)
@@ -116,7 +145,10 @@ Os limites saem da série consultada (2010–2016): mínimo 0,02726, máximo 0,0
 
 A série não pede chave. Não crie secret para ela.
 
-## Instalação
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/download.svg" width="18" height="18" alt="" /> Instalação
+
+<details>
+<summary>CLI, login e catálogo</summary>
 
 CLI no Windows:
 
@@ -134,7 +166,9 @@ databricks auth profiles
 
 Neste workspace o catálogo de trabalho é `workspace`. Ele já está em `targets.dev.variables.catalog`. `system` e `samples` são catálogos internos e não recebem tabela do projeto.
 
-## Clonar o projeto
+</details>
+
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/git-branch.svg" width="18" height="18" alt="" /> Clonar
 
 O repositório é público. Não precisa de token nem de chave da API.
 
@@ -179,7 +213,7 @@ databricks bundle deploy --target dev --profile production
 
 `bundle deploy` sobe o `databricks.yml`, os notebooks, o SQL e o job `selic_sgs11_lakehouse`. Ainda não executa as quatro tarefas.
 
-## Executar depois do clone
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/player-track-next.svg" width="18" height="18" alt="" /> Executar
 
 7. Rode o job. O comando acompanha landing, bronze, silver e gold até o fim.
 
@@ -198,7 +232,19 @@ SELECT * FROM workspace.gold.sgs_11_mensal ORDER BY mes_referencia;
 
 `direcao_media` na mensal responde a subida ou a queda: `subiu`, `caiu`, `estavel` ou `sem_base` (janeiro de 2010, sem mês anterior na janela). O acumulado do mês e do ano é o produto dos fatores diários `(1 + taxa/100) - 1`, em percentual. Não é a média vezes a quantidade de dias.
 
-## Estrutura de pastas
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/checklist.svg" width="18" height="18" alt="" /> Teste local
+
+Não sobe Spark e não grava no Databricks. Confere a URL da série 11, o caminho derivado do ano, as regras com `violacoes`, o `MERGE` da silver e o `CREATE OR REPLACE` da gold.
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+## <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/folder.svg" width="22" height="22" alt="" /> Referência
+
+<a id="referencia"></a>
+
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/folders.svg" width="18" height="18" alt="" /> Pastas
 
 ```text
 databricks.yml                      bundle, variáveis e target dev
@@ -222,7 +268,10 @@ docs/
   arquitetura.html                  abre o diagrama com a biblioteca Mermaid
 ```
 
-## Estrutura mínima do YAML
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/file-code.svg" width="18" height="18" alt="" /> YAML do job
+
+<details>
+<summary>Parâmetros, serverless e a ordem das tarefas</summary>
 
 O job mora em `resources/selic_sgs11.job.yml`. O miolo, com parâmetros, serverless e a ordem das tarefas:
 
@@ -286,15 +335,14 @@ resources:
 
 `catalog`, `serie` e `ano` são variáveis do bundle e parâmetros do job. O notebook recebe os três como widget. `ano` é a fatia: `2012` carrega um ano, `2010,2011,2012,2013,2014,2015,2016` carrega a janela inteira. A landing monta a URL `bcdata.sgs.<serie>` com 01/01 e 31/12 daquele ano e recusa data fora dele.
 
-## Teste local
+</details>
 
-Não sobe Spark e não grava no Databricks. Confere a URL da série 11, o caminho derivado do ano, as regras com `violacoes`, o `MERGE` da silver e o `CREATE OR REPLACE` da gold.
+### <img src="https://cdn.jsdelivr.net/npm/@tabler/icons@3.31.0/icons/outline/lock.svg" width="18" height="18" alt="" /> Segredos
 
-```powershell
-python -m unittest discover -s tests -v
-```
+<a id="segredos"></a>
 
-## Segredos
+<details>
+<summary>Auditoria de segredo</summary>
 
 A SGS 11 não usa chave. O código não chama `dbutils.secrets.get`, não lê token e não tem `.env`. Quando uma API exige chave, o valor fica num secret scope do Databricks e o notebook só referencia escopo e nome. Esta série não tem o que guardar, então o projeto não cria scope. Catálogo, série e ano são parâmetros do bundle.
 
@@ -305,3 +353,5 @@ git grep -n -i -E "dbutils.secrets|DATABRICKS_TOKEN|api_key|password\s*[:=]|secr
 ```
 
 O comando não deve imprimir ocorrência.
+
+</details>
