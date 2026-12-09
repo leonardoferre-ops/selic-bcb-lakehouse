@@ -1,19 +1,64 @@
 # Selic diária: da API do Banco Central até a gold
 
+[![SGS 11](https://img.shields.io/badge/SGS_11-pública-1B7F4E)](https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2010)
+[![Databricks](https://img.shields.io/badge/Databricks-serverless-FF3621?logo=databricks&logoColor=white)](https://docs.databricks.com/dev-tools/bundles/)
+[![PySpark](https://img.shields.io/badge/PySpark-bronze-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/docs/latest/api/python/index.html)
+[![sem chave](https://img.shields.io/badge/API-sem_chave-555555)](#segredos)
+
 Lakehouse da taxa Selic (série SGS 11) no Databricks. A carga baixa o JSON público, guarda o arquivo cru num volume do Unity Catalog e publica bronze, silver e duas tabelas de KPI. A janela é 01/01/2010 a 31/12/2016.
 
-A pergunta que a série responde: **como evoluiu o custo diário do dinheiro, medido pela Selic, entre 2010 e 2016?**
+> **Como evoluiu o custo diário do dinheiro, medido pela Selic, entre 2010 e 2016?**
 
 Cada dia útil vem com a data e a taxa em percentual ao dia. `0.032927` significa 0,032927% naquele dia. Fim de semana e feriado não entram: o grão é o dia de divulgação, não o dia de calendário.
+
+Na janela carregada, a série tem **1.760** dias úteis, de 04/01/2010 a 30/12/2016. A taxa ficou entre **0,02726** e **0,052531**. A soma das taxas diárias fecha em **72,31802200** na silver e nas duas gold.
+
+| Onde a variação apareceu | Leitura |
+| --- | --- |
+| Maior alta da média mensal | maio de 2010, **+0,002461** |
+| Maior queda da média mensal | março de 2012, **−0,002091** |
+| Maior queda da média anual | 2012, **−0,011327** |
+
+O pipeline não grava esses números no código. Ele compara o arquivo com a resposta ao vivo. Se o Banco Central revisar a série, a conferência usa o corpo novo.
+
+O painel com esses recortes está publicado no workspace: [Selic 2010–2016: patamar e variação](https://dbc-503d5c8e-e805.cloud.databricks.com/sql/dashboardsv3/01f1f41f55fc1ff48591462a9d64b413/published).
 
 | Tabela gold | Pergunta |
 | --- | --- |
 | `workspace.gold.sgs_11_anual` | Qual foi o patamar médio, mínimo e máximo da Selic diária em cada ano entre 2010 e 2016, e quanto a taxa acumulou no ano? |
 | `workspace.gold.sgs_11_mensal` | Em quais meses a média diária da Selic subiu ou caiu em relação ao mês anterior, e quanto a taxa acumulou no mês? |
 
+## Como o dado atravessa o lakehouse
+
+```mermaid
+flowchart TD
+  api["API pública SGS 11"] --> landing["Landing\n1 JSON por ano"]
+  landing --> bronze["Bronze\nwidget ano"]
+  bronze --> silver["Silver\nMERGE pela data"]
+  silver --> anual["Gold anual"]
+  silver --> mensal["Gold mensal"]
+```
+
+Landing falha se a contagem do arquivo divergir da API. Bronze falha se `data` e `valor` divergirem do arquivo. Silver falha se alguma regra tiver violação, e o mesmo MERGE roda de novo e tem de alterar 0 linhas. Gold falha se a soma das duas tabelas divergir da silver. Tarefa com falha interrompe as seguintes.
+
+Compute: serverless com `performance_target: STANDARD` e environment version 6. A carga é batch, histórica e pequena. Nenhuma tarefa pede cluster clássico.
+
+## A biblioteca que faz a carga: PySpark
+
+O job não instala pacote extra. A biblioteca da transformação é o **PySpark**, que já vem no ambiente serverless. O trecho abaixo está em `src/tasks/bronze.py`: a data que já existe na tabela fica de fora, então rodar o mesmo ano de novo insere 0 linhas.
+
+```python
+lote = lote.dropDuplicates(["data"])
+existentes = lote.sparkSession.table(nome_tabela).select("data").distinct()
+novos = lote.join(existentes, on="data", how="left_anti")
+novos.write.mode("append").saveAsTable(nome_tabela)
+```
+
+O download da API continua na biblioteca padrão (`urllib`). A URL só aceita `https://api.bcb.gov.br` e os parâmetros `formato`, `dataInicial` e `dataFinal`. Não há header de autenticação.
+
 ## Como a API foi escolhida
 
-A SGS 11 responde em JSON e cabe na cota do Free Edition: 1.760 dias na janela de 2010 a 2016, cerca de 250 por ano. A série é pública. Não existe chave para guardar. `dbutils.secrets.get` é o caminho quando a API exige token; aqui ele não é chamado, porque não há segredo para buscar.
+A SGS 11 responde em JSON e cabe na cota do Free Edition: 1.760 dias na janela, cerca de 250 por ano. A série é pública. Não existe chave para guardar. `dbutils.secrets.get` é o caminho quando a API exige token; aqui ele não é chamado, porque não há segredo para buscar.
 
 A fatia natural é o **ano**. Ela é o widget da bronze (`ano`). O caminho da landing e o nome da tabela saem de `catalog`, `serie` e `ano`: `/Volumes/workspace/bronze/landing/raw/sgs_11/<ano>/sgs_11.json` e `workspace.bronze.sgs_11`. Rodar só `ano=2012` relê esse ano e deixa os outros intactos na silver.
 
@@ -27,32 +72,6 @@ O catálogo próprio deste workspace é `workspace`. Um segundo catálogo pede s
 - `workspace.gold.sgs_11_anual`: uma linha por ano
 - `workspace.gold.sgs_11_mensal`: uma linha por mês
 - O job `selic_sgs11_lakehouse` no Workflows, quatro notebooks em sequência
-
-Na consulta usada aqui, a API devolve 1.760 dias, de 04/01/2010 a 30/12/2016, com taxa entre 0,02726 e 0,052531. O pipeline não fixa esses números: ele compara o arquivo com a resposta ao vivo. Se o Banco Central revisar a série, a conferência usa o corpo novo.
-
-## Arquitetura
-
-```text
-API SGS 11
-    │
-    ▼
-landing          volume bronze.landing, JSON cru em pasta por ano
-    │            a tarefa falha se a contagem do arquivo divergir da API
-    ▼
-bronze           um notebook, widget ano, Auto Loader
-    │            caminho e tabela saem do widget
-    │            a tarefa falha se data/valor divergirem do arquivo
-    ▼
-silver           CREATE TABLE, COMMENT, MERGE pela data
-    │            quatro regras; violação faz o Job falhar
-    │            o mesmo MERGE roda de novo e altera 0 linhas
-    ▼
-gold             CREATE OR REPLACE, duas tabelas, soma conferida com a silver
-```
-
-O job declara essa ordem. Bronze espera landing, silver espera bronze, gold espera silver. Tarefa com falha interrompe as seguintes.
-
-Compute: serverless com `performance_target: STANDARD` e environment version 6. A carga é batch, histórica e pequena; STANDARD é o compute de desenvolvimento, com início em minutos e custo menor. Nenhuma tarefa pede cluster clássico.
 
 ## Decisão de gravação
 
@@ -184,6 +203,7 @@ src/
   sql/                              CREATE TABLE, MERGE e CREATE OR REPLACE
   selic_lakehouse/                  parâmetros, caminhos, conferência e data quality
 tests/test_pipeline.py              testes locais da conferência e das regras
+dashboard/                          definição do painel de variação
 ```
 
 ## Estrutura mínima do YAML
