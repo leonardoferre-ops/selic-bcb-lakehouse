@@ -59,7 +59,7 @@ Compute: serverless com `performance_target: STANDARD` e environment version 6. 
 | Camada | Método | Por quê |
 | --- | --- | --- |
 | Landing | sobrescreve o JSON de cada ano | o arquivo da fatia tem de ser a última resposta da API para aquele ano |
-| Bronze | Auto Loader em append, checkpoint por ano | o parâmetro é o ano; rerun do mesmo arquivo não duplica a fatia |
+| Bronze | Auto Loader em append, checkpoint por ano, anti-join pela `data` | só entra data que ainda não está na tabela; rerun da mesma fatia insere 0 linhas |
 | Silver | `CREATE TABLE` com esquema e `MERGE` | a chave estável é `data_referencia`. A API não manda data de atualização; a versão é a taxa. O mesmo dia com outro valor atualiza a linha. Dia de outro ano, fora da fatia, permanece |
 | Gold | `CREATE OR REPLACE` com esquema, COMMENT e `INSERT` | os KPI são recalculados da silver inteira. `soma_taxa_diaria` tem de somar igual à silver |
 
@@ -112,14 +112,47 @@ databricks auth profiles
 
 Neste workspace o catálogo de trabalho é `workspace`. Ele já está em `targets.dev.variables.catalog`. `system` e `samples` são catálogos internos e não recebem tabela do projeto.
 
-## Clonar e executar
+## Clonar o projeto
+
+O repositório é público. Não precisa de token nem de chave da API.
+
+1. Abra o PowerShell e vá para a pasta onde o projeto deve ficar.
+
+```powershell
+cd $env:USERPROFILE\projetos
+```
+
+2. Clone o repositório do GitHub.
 
 ```powershell
 git clone https://github.com/leonardoferre-ops/selic-bcb-lakehouse.git
+```
+
+3. Entre na pasta que o Git acabou de criar.
+
+```powershell
 cd selic-bcb-lakehouse
 ```
 
-Validar, publicar e rodar. `bundle run` faz o deploy do target `dev` e executa o job. O modo development prefixa o nome do job com o usuário e grava os arquivos no workspace desse usuário. O catálogo é o que está no target.
+4. Troque para a branch com os notebooks, o bundle e o README deste desenho. O `main` ainda está na primeira versão, de um schema só.
+
+```powershell
+git checkout feat/dez-provas
+```
+
+5. Confira se a cópia local tem o bundle e os quatro notebooks.
+
+```powershell
+Get-ChildItem databricks.yml, notebooks
+```
+
+A saída tem de listar `databricks.yml` e os arquivos `landing.py`, `bronze.py`, `silver.py` e `gold.py`.
+
+## Executar depois do clone
+
+O modo development prefixa o nome do job com o usuário e grava os arquivos no workspace desse usuário. O catálogo é o que está no target.
+
+6. Valide o bundle e rode o job. `bundle run` publica o target `dev` e acompanha as quatro tarefas até o fim.
 
 ```powershell
 databricks bundle validate --strict --target dev --profile production

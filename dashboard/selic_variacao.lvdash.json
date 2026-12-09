@@ -1,0 +1,479 @@
+{
+  "datasets": [
+    {
+      "name": "ds_anual",
+      "displayName": "Selic anual",
+      "queryLines": [
+        "SELECT MAKE_DATE(ano, 1, 1) AS inicio_ano, ano, dias_observados,\n",
+        "       selic_media_diaria, selic_minima_diaria, selic_maxima_diaria,\n",
+        "       selic_acumulada_no_ano, variacao_media_vs_ano_anterior, direcao_media\n",
+        "FROM sgs_11_anual\n"
+      ]
+    },
+    {
+      "name": "ds_mensal",
+      "displayName": "Selic mensal",
+      "queryLines": [
+        "SELECT mes_referencia, ano, mes, selic_media_diaria,\n",
+        "       variacao_media_vs_mes_anterior, direcao_media, selic_acumulada_no_mes\n",
+        "FROM sgs_11_mensal\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "visao",
+      "displayName": "Variação da Selic",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "position": {"x": 0, "y": 0, "width": 12, "height": 1},
+          "widget": {
+            "name": "titulo",
+            "multilineTextboxSpec": {
+              "lines": ["# Custo diário do dinheiro, 2010–2016"]
+            }
+          }
+        },
+        {
+          "position": {"x": 0, "y": 1, "width": 12, "height": 2},
+          "widget": {
+            "name": "perguntas",
+            "multilineTextboxSpec": {
+              "lines": [
+                "Três perguntas sobre a Selic diária (SGS 11), em percentual ao dia.\n",
+                "\n",
+                "1. **Qual foi o patamar em cada ano, e quanto a taxa acumulou?** O piso da média foi 2013 (0,031236 ao dia, 8,22% no ano). O teto foi 2016 (0,052281 ao dia, 14,02% no ano).\n",
+                "2. **Em quais meses a média subiu ou caiu?** Em 84 meses: 44 subiram, 20 caíram, 19 ficaram estáveis e janeiro de 2010 não tem base.\n",
+                "3. **Onde a variação foi mais forte?** A maior alta mensal da média foi maio de 2010 (+0,002461). A maior queda mensal foi março de 2012 (−0,002091). No ano, a maior queda da média foi 2012 (−0,011327)."
+              ]
+            }
+          }
+        },
+        {
+          "position": {"x": 0, "y": 3, "width": 3, "height": 3},
+          "widget": {
+            "name": "kpi-acumulado",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_anual",
+                "fields": [
+                  {"name": "max(selic_acumulada_no_ano)", "expression": "MAX(`selic_acumulada_no_ano`)"},
+                  {"name": "inicio_ano", "expression": "`inicio_ano`"}
+                ],
+                "disaggregated": false
+              }
+            }],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {"showTitle": true, "title": "Maior acumulado no ano"},
+              "encodings": {
+                "value": {
+                  "fieldName": "max(selic_acumulada_no_ano)",
+                  "displayName": "2016",
+                  "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 2}},
+                  "formatTemplate": "{{@formatted}}%"
+                },
+                "period": {"fieldName": "inicio_ano"}
+              }
+            }
+          }
+        },
+        {
+          "position": {"x": 3, "y": 3, "width": 3, "height": 3},
+          "widget": {
+            "name": "kpi-media",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_anual",
+                "fields": [
+                  {"name": "max(selic_media_diaria)", "expression": "MAX(`selic_media_diaria`)"},
+                  {"name": "inicio_ano", "expression": "`inicio_ano`"}
+                ],
+                "disaggregated": false
+              }
+            }],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {"showTitle": true, "title": "Maior média diária"},
+              "encodings": {
+                "value": {
+                  "fieldName": "max(selic_media_diaria)",
+                  "displayName": "2016",
+                  "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 6}},
+                  "formatTemplate": "{{@formatted}}% ao dia"
+                },
+                "period": {"fieldName": "inicio_ano"}
+              }
+            }
+          }
+        },
+        {
+          "position": {"x": 6, "y": 3, "width": 3, "height": 3},
+          "widget": {
+            "name": "kpi-alta",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_mensal",
+                "fields": [
+                  {"name": "max(variacao_media_vs_mes_anterior)", "expression": "MAX(`variacao_media_vs_mes_anterior`)"},
+                  {"name": "mes_referencia", "expression": "`mes_referencia`"}
+                ],
+                "disaggregated": false
+              }
+            }],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {"showTitle": true, "title": "Maior alta mensal da média"},
+              "encodings": {
+                "value": {
+                  "fieldName": "max(variacao_media_vs_mes_anterior)",
+                  "displayName": "Maio de 2010",
+                  "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 6}}
+                },
+                "period": {"fieldName": "mes_referencia"}
+              }
+            }
+          }
+        },
+        {
+          "position": {"x": 9, "y": 3, "width": 3, "height": 3},
+          "widget": {
+            "name": "kpi-queda",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_mensal",
+                "fields": [
+                  {"name": "min(variacao_media_vs_mes_anterior)", "expression": "MIN(`variacao_media_vs_mes_anterior`)"},
+                  {"name": "mes_referencia", "expression": "`mes_referencia`"}
+                ],
+                "disaggregated": false
+              }
+            }],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {"showTitle": true, "title": "Maior queda mensal da média"},
+              "encodings": {
+                "value": {
+                  "fieldName": "min(variacao_media_vs_mes_anterior)",
+                  "displayName": "Março de 2012",
+                  "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 6}}
+                },
+                "period": {"fieldName": "mes_referencia"}
+              }
+            }
+          }
+        },
+        {
+          "position": {"x": 0, "y": 6, "width": 12, "height": 1},
+          "widget": {
+            "name": "secao-ano",
+            "multilineTextboxSpec": {"lines": ["## Patamar de cada ano"]}
+          }
+        },
+        {
+          "position": {"x": 0, "y": 7, "width": 6, "height": 6},
+          "widget": {
+            "name": "barra-acumulado",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_anual",
+                "fields": [
+                  {"name": "ano", "expression": "`ano`"},
+                  {"name": "selic_acumulada_no_ano", "expression": "`selic_acumulada_no_ano`"},
+                  {"name": "direcao_media", "expression": "`direcao_media`"}
+                ],
+                "disaggregated": true
+              }
+            }],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": "Quanto a Selic acumulou no ano",
+                "showDescription": true,
+                "description": "Percentual composto no ano. A cor é a direção da média diária frente ao ano anterior."
+              },
+              "encodings": {
+                "x": {"fieldName": "ano", "scale": {"type": "quantitative"}},
+                "y": {
+                  "fieldName": "selic_acumulada_no_ano",
+                  "displayName": "Acumulada no ano (%)",
+                  "scale": {"type": "quantitative"}
+                },
+                "color": {
+                  "fieldName": "direcao_media",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {"value": "subiu", "color": "#0072B2"},
+                      {"value": "caiu", "color": "#D55E00"},
+                      {"value": "estavel", "color": "#009E73"},
+                      {"value": "sem_base", "color": "#CC79A7"}
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "position": {"x": 6, "y": 7, "width": 6, "height": 6},
+          "widget": {
+            "name": "linha-patamar",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_anual",
+                "fields": [
+                  {"name": "inicio_ano", "expression": "`inicio_ano`"},
+                  {"name": "selic_media_diaria", "expression": "`selic_media_diaria`"},
+                  {"name": "selic_minima_diaria", "expression": "`selic_minima_diaria`"},
+                  {"name": "selic_maxima_diaria", "expression": "`selic_maxima_diaria`"}
+                ],
+                "disaggregated": true
+              }
+            }],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "showTitle": true,
+                "title": "Média, piso e teto da taxa diária",
+                "showDescription": true,
+                "description": "Percentual ao dia. 2013 é o piso da média. 2016 é o teto."
+              },
+              "encodings": {
+                "x": {"fieldName": "inicio_ano", "scale": {"type": "temporal"}},
+                "y": {
+                  "scale": {"type": "quantitative"},
+                  "fields": [
+                    {"fieldName": "selic_media_diaria", "displayName": "Média"},
+                    {"fieldName": "selic_minima_diaria", "displayName": "Mínima"},
+                    {"fieldName": "selic_maxima_diaria", "displayName": "Máxima"}
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "position": {"x": 0, "y": 13, "width": 12, "height": 1},
+          "widget": {
+            "name": "secao-mes",
+            "multilineTextboxSpec": {"lines": ["## Exemplos de variação mês a mês"]}
+          }
+        },
+        {
+          "position": {"x": 0, "y": 14, "width": 12, "height": 6},
+          "widget": {
+            "name": "linha-media-mensal",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_mensal",
+                "fields": [
+                  {"name": "mes_referencia", "expression": "`mes_referencia`"},
+                  {"name": "selic_media_diaria", "expression": "`selic_media_diaria`"}
+                ],
+                "disaggregated": true
+              }
+            }],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "showTitle": true,
+                "title": "Média diária em cada mês",
+                "showDescription": true,
+                "description": "Maio de 2010 marca a maior alta. Março de 2012 marca a maior queda."
+              },
+              "encodings": {
+                "x": {"fieldName": "mes_referencia", "scale": {"type": "temporal"}},
+                "y": {
+                  "fieldName": "selic_media_diaria",
+                  "displayName": "Média diária (% ao dia)",
+                  "scale": {"type": "quantitative"}
+                }
+              },
+              "annotations": [
+                {
+                  "type": "vertical-line",
+                  "encodings": {
+                    "x": {"dataValue": "2010-05-01", "dataType": "DATE"},
+                    "label": {"value": "Maior alta"},
+                    "color": {"value": "#0072B2"}
+                  }
+                },
+                {
+                  "type": "vertical-line",
+                  "encodings": {
+                    "x": {"dataValue": "2012-03-01", "dataType": "DATE"},
+                    "label": {"value": "Maior queda"},
+                    "color": {"value": "#D55E00"}
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "position": {"x": 0, "y": 20, "width": 12, "height": 6},
+          "widget": {
+            "name": "linha-variacao",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_mensal",
+                "fields": [
+                  {"name": "mes_referencia", "expression": "`mes_referencia`"},
+                  {"name": "variacao_media_vs_mes_anterior", "expression": "`variacao_media_vs_mes_anterior`"},
+                  {"name": "direcao_media", "expression": "`direcao_media`"}
+                ],
+                "disaggregated": true
+              }
+            }],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "showTitle": true,
+                "title": "Variação da média contra o mês anterior",
+                "showDescription": true,
+                "description": "Acima de zero a média subiu. Abaixo, caiu. Zero é mês estável."
+              },
+              "encodings": {
+                "x": {"fieldName": "mes_referencia", "scale": {"type": "temporal"}},
+                "y": {
+                  "fieldName": "variacao_media_vs_mes_anterior",
+                  "displayName": "Variação da média",
+                  "scale": {"type": "quantitative"}
+                },
+                "color": {
+                  "fieldName": "direcao_media",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {"value": "subiu", "color": "#0072B2"},
+                      {"value": "caiu", "color": "#D55E00"},
+                      {"value": "estavel", "color": "#009E73"},
+                      {"value": "sem_base", "color": "#CC79A7"}
+                    ]
+                  }
+                }
+              },
+              "annotations": [
+                {
+                  "type": "horizontal-line",
+                  "encodings": {
+                    "y": {"dataValue": "0", "dataType": "DOUBLE"},
+                    "label": {"value": "Estável"},
+                    "color": {"value": "#0072B2"}
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "position": {"x": 0, "y": 26, "width": 12, "height": 6},
+          "widget": {
+            "name": "tabela-anual",
+            "queries": [{
+              "name": "main_query",
+              "query": {
+                "datasetName": "ds_anual",
+                "fields": [
+                  {"name": "ano", "expression": "`ano`"},
+                  {"name": "dias_observados", "expression": "`dias_observados`"},
+                  {"name": "selic_media_diaria", "expression": "`selic_media_diaria`"},
+                  {"name": "selic_minima_diaria", "expression": "`selic_minima_diaria`"},
+                  {"name": "selic_maxima_diaria", "expression": "`selic_maxima_diaria`"},
+                  {"name": "selic_acumulada_no_ano", "expression": "`selic_acumulada_no_ano`"},
+                  {"name": "variacao_media_vs_ano_anterior", "expression": "`variacao_media_vs_ano_anterior`"},
+                  {"name": "direcao_media", "expression": "`direcao_media`"}
+                ],
+                "disaggregated": true,
+                "orders": [{"direction": "ASC", "expression": "`ano`"}]
+              }
+            }],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {"showTitle": true, "title": "KPI anual usado nas três respostas"},
+              "encodings": {
+                "columns": [
+                  {"fieldName": "ano", "displayName": "Ano"},
+                  {"fieldName": "dias_observados", "displayName": "Dias"},
+                  {"fieldName": "selic_media_diaria", "displayName": "Média ao dia", "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 6}}},
+                  {"fieldName": "selic_minima_diaria", "displayName": "Mínima", "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 6}}},
+                  {"fieldName": "selic_maxima_diaria", "displayName": "Máxima", "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 6}}},
+                  {"fieldName": "selic_acumulada_no_ano", "displayName": "Acumulada no ano (%)", "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 2}}},
+                  {"fieldName": "variacao_media_vs_ano_anterior", "displayName": "Variação da média", "format": {"type": "number", "decimalPlaces": {"type": "exact", "places": 6}}},
+                  {"fieldName": "direcao_media", "displayName": "Direção"}
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "filtros",
+      "displayName": "Filtros",
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "position": {"x": 0, "y": 0, "width": 4, "height": 3},
+          "widget": {
+            "name": "filtro-ano",
+            "queries": [{
+              "name": "ds_anual_ano",
+              "query": {
+                "datasetName": "ds_anual",
+                "fields": [{"name": "ano", "expression": "`ano`"}],
+                "disaggregated": false
+              }
+            }],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {"showTitle": true, "title": "Ano"},
+              "encodings": {
+                "fields": [{
+                  "fieldName": "ano",
+                  "displayName": "Ano",
+                  "queryName": "ds_anual_ano"
+                }]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {"light": "#F7F5F2", "dark": "#1F272D"},
+      "widgetBackgroundColor": {"light": "#FFFFFF", "dark": "#11171C"},
+      "widgetBorderColor": {"light": "#FFFFFF", "dark": "#11171C"},
+      "fontColor": {"light": "#1C2833", "dark": "#E8ECF0"},
+      "selectionColor": {"light": "#0072B2", "dark": "#8ACAFF"},
+      "visualizationColors": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#F0E442"],
+      "widgetHeaderAlignment": "LEFT",
+      "widgetCornerRadius": 8
+    }
+  }
+}

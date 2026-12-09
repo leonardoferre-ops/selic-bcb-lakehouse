@@ -122,6 +122,13 @@ class ConferenciaTeste(unittest.TestCase):
             self.assertIn("soma_taxa_diaria", carga)
             self.assertNotIn("MERGE", carga)
 
+    def test_bronze_so_insere_data_nova(self):
+        texto = (RAIZ / "src" / "tasks" / "bronze.py").read_text(encoding="utf-8")
+        self.assertIn('dropDuplicates(["data"])', texto)
+        self.assertIn('how="left_anti"', texto)
+        self.assertIn('"cloudFiles.allowOverwrites", "false"', texto)
+        self.assertIn("linhas_ja_existentes", texto)
+
     def test_notebooks_usam_o_widget_ano(self):
         for nome in ("landing.py", "bronze.py", "silver.py", "gold.py"):
             texto = (RAIZ / "notebooks" / nome).read_text(encoding="utf-8")

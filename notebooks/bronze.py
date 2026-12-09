@@ -9,6 +9,8 @@
 # MAGIC Nenhum dos dois está escrito à mão neste notebook.
 # MAGIC
 # MAGIC O arquivo permanece cru. Entram só `_ingested_at` e `_source_file`. A tarefa falha se `data` e `valor` da bronze divergirem do arquivo da fatia.
+# MAGIC
+# MAGIC Idempotência: a chave é `data`. Data que já está na tabela não é inserida de novo. O Auto Loader também não reprocessa arquivo já visto (`allowOverwrites` falso).
 
 # COMMAND ----------
 
