@@ -144,7 +144,7 @@ cd $env:USERPROFILE\projetos
 2. Clone o repositório do GitHub.
 
 ```powershell
-git clone https://github.com/leonardoferre-ops/selic-bcb-lakehouse.git
+git clone -b feat/dez-provas https://github.com/leonardoferre-ops/selic-bcb-lakehouse.git
 ```
 
 3. Entre na pasta que o Git acabou de criar.
@@ -153,10 +153,10 @@ git clone https://github.com/leonardoferre-ops/selic-bcb-lakehouse.git
 cd selic-bcb-lakehouse
 ```
 
-4. Troque para a branch com os notebooks, o bundle e o README deste desenho. O `main` ainda está na primeira versão, de um schema só.
+4. Confira a branch. O clone já entra em `feat/dez-provas`. O `main` ainda está na primeira versão, de um schema só, e o YAML de lá não é este desenho.
 
 ```powershell
-git checkout feat/dez-provas
+git branch --show-current
 ```
 
 5. Confira se a cópia local tem o bundle e os quatro notebooks.
@@ -167,18 +167,24 @@ Get-ChildItem databricks.yml, notebooks
 
 A saída tem de listar `databricks.yml` e os arquivos `landing.py`, `bronze.py`, `silver.py` e `gold.py`.
 
-## Executar depois do clone
-
-O modo development prefixa o nome do job com o usuário e grava os arquivos no workspace desse usuário. O catálogo é o que está no target.
-
-6. Valide o bundle e rode o job. `bundle run` publica o target `dev` e acompanha as quatro tarefas até o fim.
+6. Publique a cópia no workspace. O modo development prefixa o nome do job com o usuário e grava os arquivos na pasta desse usuário. O catálogo é o que está no target.
 
 ```powershell
 databricks bundle validate --strict --target dev --profile production
+databricks bundle deploy --target dev --profile production
+```
+
+`bundle deploy` sobe o `databricks.yml`, os notebooks, o SQL e o job `selic_sgs11_lakehouse`. Ainda não executa as quatro tarefas.
+
+## Executar depois do clone
+
+7. Rode o job. O comando acompanha landing, bronze, silver e gold até o fim.
+
+```powershell
 databricks bundle run selic_sgs11_lakehouse --target dev --profile production
 ```
 
-O comando acompanha as quatro tarefas até o fim. Landing imprime `api_linhas` e `arquivo_linhas`. Bronze imprime a tabela e o volume derivados do widget. Silver imprime `violacoes` e `MERGE_2` com 0 linhas alteradas. Gold imprime `CONFERENCIA_SOMA` das duas tabelas.
+Landing imprime `api_linhas` e `arquivo_linhas`. Bronze imprime a tabela e o volume derivados do widget. Silver imprime `violacoes` e `MERGE_2` com 0 linhas alteradas. Gold imprime `CONFERENCIA_SOMA` das duas tabelas.
 
 Para consultar depois, no SQL editor do workspace:
 
@@ -196,8 +202,12 @@ databricks.yml                      bundle, variáveis e target dev
 notebooks/                          landing, bronze, silver e gold, com o widget ano
 resources/
   selic_sgs11.job.yml               job, parâmetros, notebooks e depends_on
-  selic_bcb.schema.yml              schemas bronze, silver e gold
-  landing_selic.volume.yml          volume landing no schema bronze
+  bronze.schema.yml                 schema bronze
+  silver.schema.yml                 schema silver
+  gold.schema.yml                   schema gold
+  landing.volume.yml                volume landing no schema bronze
+  selic_bcb.schema.yml              schema da carga anterior
+  landing_selic.volume.yml          volume da carga anterior
 src/
   tasks/                            lógica chamada pelos notebooks
   sql/                              CREATE TABLE, MERGE e CREATE OR REPLACE
@@ -232,15 +242,40 @@ resources:
           environment_key: padrao
           notebook_task:
             notebook_path: ../notebooks/landing.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
         - task_key: bronze
           depends_on:
             - task_key: landing
+          environment_key: padrao
+          notebook_task:
+            notebook_path: ../notebooks/bronze.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
         - task_key: silver
           depends_on:
             - task_key: bronze
+          environment_key: padrao
+          notebook_task:
+            notebook_path: ../notebooks/silver.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
         - task_key: gold
           depends_on:
             - task_key: silver
+          environment_key: padrao
+          notebook_task:
+            notebook_path: ../notebooks/gold.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
 ```
 
 `catalog`, `serie` e `ano` são variáveis do bundle e parâmetros do job. O notebook recebe os três como widget. `ano` é a fatia: `2012` carrega um ano, `2010,2011,2012,2013,2014,2015,2016` carrega a janela inteira. A landing monta a URL `bcdata.sgs.<serie>` com 01/01 e 31/12 daquele ano e recusa data fora dele.

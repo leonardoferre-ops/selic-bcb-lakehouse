@@ -4,15 +4,3 @@ resources:
       name: selic_bcb
       catalog_name: ${var.catalog}
       comment: Carga anterior da Selic, mantida para não apagar o que já foi validado.
-    bronze:
-      name: bronze
-      catalog_name: ${var.catalog}
-      comment: Camada bronze. Arquivo cru da SGS e colunas de controle.
-    silver:
-      name: silver
-      catalog_name: ${var.catalog}
-      comment: Camada silver. Contrato, grão diário e MERGE.
-    gold:
-      name: gold
-      catalog_name: ${var.catalog}
-      comment: Camada gold. Uma tabela por pergunta de negócio.

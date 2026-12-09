@@ -33,7 +33,7 @@ resources:
         - task_key: landing
           description: Grava um JSON por ano e falha se a contagem do arquivo divergir da API.
           environment_key: padrao
-          notebook_task: &notebook
+          notebook_task:
             notebook_path: ../notebooks/landing.py
             base_parameters:
               catalog: "{{job.parameters.catalog}}"
@@ -46,8 +46,11 @@ resources:
             - task_key: landing
           environment_key: padrao
           notebook_task:
-            <<: *notebook
             notebook_path: ../notebooks/bronze.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
 
         - task_key: silver
           description: Contrato, três regras com contagem de violações e MERGE duas vezes na mesma fatia.
@@ -55,8 +58,11 @@ resources:
             - task_key: bronze
           environment_key: padrao
           notebook_task:
-            <<: *notebook
             notebook_path: ../notebooks/silver.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
 
         - task_key: gold
           description: Duas tabelas com CREATE OR REPLACE. Cada uma confere a soma contra a silver.
@@ -64,5 +70,8 @@ resources:
             - task_key: silver
           environment_key: padrao
           notebook_task:
-            <<: *notebook
             notebook_path: ../notebooks/gold.py
+            base_parameters:
+              catalog: "{{job.parameters.catalog}}"
+              serie: "{{job.parameters.serie}}"
+              ano: "{{job.parameters.ano}}"
