@@ -3,6 +3,7 @@
 [![SGS 11](https://img.shields.io/badge/SGS_11-pública-1B7F4E)](https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2010)
 [![Databricks](https://img.shields.io/badge/Databricks-serverless-FF3621?logo=databricks&logoColor=white)](https://docs.databricks.com/dev-tools/bundles/)
 [![PySpark](https://img.shields.io/badge/PySpark-bronze-E25A1C?logo=apachespark&logoColor=white)](https://spark.apache.org/docs/latest/api/python/index.html)
+[![Mermaid](https://img.shields.io/badge/Mermaid-diagrama-ff3670?logo=mermaid&logoColor=white)](https://mermaid.js.org)
 [![sem chave](https://img.shields.io/badge/API-sem_chave-555555)](#segredos)
 
 Lakehouse da taxa Selic (série SGS 11) no Databricks. A carga baixa o JSON público, guarda o arquivo cru num volume do Unity Catalog e publica bronze, silver e duas tabelas de KPI. A janela é 01/01/2010 a 31/12/2016.
@@ -30,13 +31,15 @@ O painel com esses recortes está publicado no workspace: [Selic 2010–2016: pa
 
 ## Como o dado atravessa o lakehouse
 
+O desenho usa a biblioteca [Mermaid](https://mermaid.js.org) 11. O fonte fica em [`docs/arquitetura.mmd`](docs/arquitetura.mmd). O GitHub desenha o bloco abaixo. Fora do GitHub, abra [`docs/arquitetura.html`](docs/arquitetura.html): a página carrega o Mermaid e mostra o mesmo fluxo. O job não instala essa biblioteca. O serverless segue só com o PySpark que já vem no ambiente.
+
 ```mermaid
 flowchart TD
-  api["API pública SGS 11"] --> landing["Landing\n1 JSON por ano"]
-  landing --> bronze["Bronze\nwidget ano"]
-  bronze --> silver["Silver\nMERGE pela data"]
-  silver --> anual["Gold anual"]
-  silver --> mensal["Gold mensal"]
+  api["API pública SGS 11"] --> landing["Landing<br/>um JSON por ano"]
+  landing --> bronze["Bronze<br/>widget ano"]
+  bronze --> silver["Silver<br/>MERGE pela data"]
+  silver --> anual["Gold anual<br/>patamar e acumulado"]
+  silver --> mensal["Gold mensal<br/>subiu, caiu ou estável"]
 ```
 
 Landing falha se a contagem do arquivo divergir da API. Bronze falha se `data` e `valor` divergirem do arquivo. Silver falha se alguma regra tiver violação, e o mesmo MERGE roda de novo e tem de alterar 0 linhas. Gold falha se a soma das duas tabelas divergir da silver. Tarefa com falha interrompe as seguintes.
@@ -214,6 +217,9 @@ src/
   selic_lakehouse/                  parâmetros, caminhos, conferência e data quality
 tests/test_pipeline.py              testes locais da conferência e das regras
 dashboard/                          definição do painel de variação
+docs/
+  arquitetura.mmd                   fonte Mermaid do fluxo
+  arquitetura.html                  abre o diagrama com a biblioteca Mermaid
 ```
 
 ## Estrutura mínima do YAML
