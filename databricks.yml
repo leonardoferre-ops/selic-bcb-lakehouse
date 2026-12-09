@@ -24,8 +24,8 @@ targets:
   dev:
     default: true
     mode: development
+    # Sem host. O workspace é o do perfil production de quem clonou.
     workspace:
       profile: production
-      host: https://dbc-503d5c8e-e805.cloud.databricks.com
     variables:
       catalog: workspace

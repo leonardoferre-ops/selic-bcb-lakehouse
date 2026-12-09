@@ -122,7 +122,7 @@ winget install Databricks.DatabricksCLI
 databricks --version
 ```
 
-Autentique no workspace Production. Troque o host pelo URL do workspace (a barra de endereço, sem caminho depois do domínio):
+Autentique no seu workspace. Troque o host pelo URL do workspace (a barra de endereço, sem caminho depois do domínio). O `databricks.yml` não traz host: o deploy usa o workspace deste perfil.
 
 ```powershell
 databricks auth login --host https://<workspace> --profile production
