@@ -172,9 +172,10 @@ Neste workspace o catálogo de trabalho é `workspace`. Ele já está em `target
 
 O repositório é público. Não precisa de token nem de chave da API.
 
-1. Abra o PowerShell e vá para a pasta onde o projeto deve ficar.
+1. Abra o PowerShell, crie a pasta onde o projeto deve ficar e entre nela. Sem o `mkdir`, o `cd` falha quando `projetos` ainda não existe.
 
 ```powershell
+mkdir $env:USERPROFILE\projetos -Force
 cd $env:USERPROFILE\projetos
 ```
 
