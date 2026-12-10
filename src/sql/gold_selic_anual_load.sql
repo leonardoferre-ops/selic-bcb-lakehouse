@@ -1,5 +1,5 @@
--- Substitui todos os KPI. A agregação lê a silver.
-INSERT OVERWRITE TABLE {{catalog}}.{{schema}}.gold_selic_anual
+-- A tabela já foi recriada. Este INSERT preenche os KPI.
+INSERT INTO {{catalog}}.`gold`.sgs_{{serie}}_anual
 WITH base AS (
   SELECT
     YEAR(data_referencia) AS ano,
@@ -10,8 +10,9 @@ WITH base AS (
     CAST(
       (EXP(SUM(LN(1 + CAST(taxa_selic_percentual_dia AS DOUBLE) / 100))) - 1) * 100
       AS DECIMAL(18, 6)
-    ) AS selic_acumulada_no_ano
-  FROM {{catalog}}.{{schema}}.silver_selic
+    ) AS selic_acumulada_no_ano,
+    CAST(SUM(taxa_selic_percentual_dia) AS DECIMAL(18, 8)) AS soma_taxa_diaria
+  FROM {{catalog}}.`silver`.sgs_{{serie}}
   GROUP BY YEAR(data_referencia)
 ),
 com_variacao AS (
@@ -22,6 +23,7 @@ com_variacao AS (
     selic_minima_diaria,
     selic_maxima_diaria,
     selic_acumulada_no_ano,
+    soma_taxa_diaria,
     CAST(
       selic_media_diaria - LAG(selic_media_diaria) OVER (ORDER BY ano)
       AS DECIMAL(18, 8)
@@ -41,5 +43,6 @@ SELECT
     WHEN variacao_media_vs_ano_anterior > 0 THEN 'subiu'
     WHEN variacao_media_vs_ano_anterior < 0 THEN 'caiu'
     ELSE 'estavel'
-  END AS direcao_media
+  END AS direcao_media,
+  soma_taxa_diaria
 FROM com_variacao

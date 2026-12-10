@@ -12,29 +12,20 @@ include:
 
 variables:
   catalog:
-    description: Catálogo do Unity Catalog. No workspace Production o catálogo de trabalho é workspace.
-  schema:
-    description: Schema do projeto.
-    default: selic_bcb
-  volume_name:
-    description: Volume managed com o JSON cru.
-    default: landing_selic
-  api_url:
-    description: Consulta pública da SGS 11. Sem chave.
-    default: "https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados?formato=json&dataInicial=01/01/2010&dataFinal=31/12/2016"
-  data_inicial:
-    description: Início da janela, no formato dd/MM/yyyy. Igual ao da URL.
-    default: "01/01/2010"
-  data_final:
-    description: Fim da janela, no formato dd/MM/yyyy. Igual ao da URL.
-    default: "31/12/2016"
+    description: Catálogo próprio. Neste workspace o único catálogo managed gravável é workspace.
+  serie:
+    description: Código SGS. 11 é a Selic diária, em percentual ao dia.
+    default: "11"
+  ano:
+    description: Widget da bronze. Um ano ou vários separados por vírgula. Cada ano é uma fatia.
+    default: "2010,2011,2012,2013,2014,2015,2016"
 
 targets:
   dev:
     default: true
     mode: development
+    # Sem host. O workspace é o do perfil production de quem clonou.
     workspace:
       profile: production
-      host: https://dbc-503d5c8e-e805.cloud.databricks.com
     variables:
       catalog: workspace

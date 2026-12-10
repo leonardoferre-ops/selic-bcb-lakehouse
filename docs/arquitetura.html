@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Lakehouse da Selic</title>
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      margin: 2rem auto;
+      max-width: 52rem;
+      color: #1c2833;
+      background: #f7f5f2;
+    }
+    h1 { font-size: 1.4rem; }
+    p { line-height: 1.45; }
+    .mermaid { background: #fff; border-radius: 8px; padding: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Como o dado atravessa o lakehouse</h1>
+  <p>A página carrega a biblioteca Mermaid 11 e desenha o mesmo fonte de <code>arquitetura.mmd</code>. O job da Selic não instala esta biblioteca.</p>
+  <pre class="mermaid">
+flowchart TD
+  api["API pública SGS 11"] --> landing["Landing<br/>um JSON por ano"]
+  landing --> bronze["Bronze<br/>widget ano"]
+  bronze --> silver["Silver<br/>MERGE pela data"]
+  silver --> anual["Gold anual<br/>patamar e acumulado"]
+  silver --> mensal["Gold mensal<br/>subiu, caiu ou estável"]
+  </pre>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "strict" });
+  </script>
+</body>
+</html>

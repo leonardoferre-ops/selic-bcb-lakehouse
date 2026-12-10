@@ -1,6 +1,6 @@
 resources:
   schemas:
     selic_bcb:
-      name: ${var.schema}
+      name: selic_bcb
       catalog_name: ${var.catalog}
-      comment: Selic diária SGS 11. Landing, bronze, silver e gold.
+      comment: Carga anterior da Selic, mantida para não apagar o que já foi validado.

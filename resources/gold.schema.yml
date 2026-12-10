@@ -1,0 +1,6 @@
+resources:
+  schemas:
+    gold:
+      name: gold
+      catalog_name: ${var.catalog}
+      comment: Camada gold. Uma tabela por pergunta de negócio.

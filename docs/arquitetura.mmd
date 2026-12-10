@@ -1,0 +1,6 @@
+flowchart TD
+  api["API pública SGS 11"] --> landing["Landing<br/>um JSON por ano"]
+  landing --> bronze["Bronze<br/>widget ano"]
+  bronze --> silver["Silver<br/>MERGE pela data"]
+  silver --> anual["Gold anual<br/>patamar e acumulado"]
+  silver --> mensal["Gold mensal<br/>subiu, caiu ou estável"]

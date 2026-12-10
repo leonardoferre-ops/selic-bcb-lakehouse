@@ -1,0 +1,6 @@
+resources:
+  schemas:
+    bronze:
+      name: bronze
+      catalog_name: ${var.catalog}
+      comment: Camada bronze. Arquivo cru da SGS e colunas de controle.

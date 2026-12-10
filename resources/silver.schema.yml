@@ -1,0 +1,6 @@
+resources:
+  schemas:
+    silver:
+      name: silver
+      catalog_name: ${var.catalog}
+      comment: Camada silver. Contrato, grão diário e MERGE.

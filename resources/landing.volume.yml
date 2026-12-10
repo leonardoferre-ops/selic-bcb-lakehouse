@@ -1,0 +1,8 @@
+resources:
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: bronze
+      name: landing
+      volume_type: MANAGED
+      comment: Arquivos crus da API SGS, um JSON por ano, antes de qualquer transformação.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from selic_lakehouse.args import validar_nome
+from selic_lakehouse.args import validar_nome, validar_serie
 
 
 def ler_sql(nome: str) -> str:
@@ -12,7 +12,7 @@ def ler_sql(nome: str) -> str:
     return caminho.read_text(encoding="utf-8")
 
 
-def render(sql: str, catalog: str, schema: str) -> str:
+def render(sql: str, catalog: str, serie: str) -> str:
     catalogo = validar_nome(catalog, "catalog")
-    esquema = validar_nome(schema, "schema")
-    return sql.replace("{{catalog}}", f"`{catalogo}`").replace("{{schema}}", f"`{esquema}`")
+    codigo = validar_serie(serie)
+    return sql.replace("{{catalog}}", f"`{catalogo}`").replace("{{serie}}", codigo)
